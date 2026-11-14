@@ -363,8 +363,8 @@ export const AssetStudioView: React.FC<AssetStudioViewProps> = ({
 
           {/* Controls & AI Sprite Generator */}
           <div className="lg:col-span-7 space-y-5">
-            {/* Shape / Style Selector + Color Picker */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Shape / Style Selector + Color Pickers */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-slate-300">
                   Procedural Silhouette
@@ -491,6 +491,19 @@ export const AssetStudioView: React.FC<AssetStudioViewProps> = ({
                             ? assets.collectibleColor
                             : assets.backgroundColor}
                   </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-300">Accent Color</label>
+                <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#060913] px-3 py-1.5">
+                  <input
+                    type="color"
+                    value={assets.accentColor}
+                    onChange={(e) => onUpdateAssets({ ...assets, accentColor: e.target.value })}
+                    className="w-7 h-7 rounded cursor-pointer bg-transparent border-0"
+                  />
+                  <span className="text-xs font-mono text-slate-300">{assets.accentColor}</span>
                 </div>
               </div>
             </div>

@@ -30,6 +30,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRefreshHealth,
   onResetWorkspace,
 }) => {
+  const [checkingHealth, setCheckingHealth] = React.useState(false);
+  const [resetDone, setResetDone] = React.useState(false);
+
+  const handleCheckHealth = () => {
+    setCheckingHealth(true);
+    onRefreshHealth();
+    window.setTimeout(() => setCheckingHealth(false), 600);
+  };
+
+  const handleReset = () => {
+    onResetWorkspace();
+    setResetDone(true);
+    window.setTimeout(() => setResetDone(false), 2500);
+  };
+
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
@@ -45,11 +60,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <h3 className="text-base font-semibold text-white">AI & Demo Mode Status</h3>
           <button
             type="button"
-            onClick={onRefreshHealth}
+            onClick={handleCheckHealth}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-200 border border-slate-700 hover:border-cyan-500/40 transition-colors cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Check Server Status</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
+            <span>{checkingHealth ? 'Checking...' : 'Check Server Status'}</span>
           </button>
         </div>
 
@@ -217,16 +232,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div>
           <h3 className="text-sm font-semibold text-white">Reset Local Workspace</h3>
           <p className="text-xs text-slate-400">
-            Restore starter templates and reset saved browser preferences.
+            {resetDone
+              ? 'Workspace preferences and starter templates have been restored.'
+              : 'Restore starter templates and reset saved browser preferences.'}
           </p>
         </div>
         <button
           type="button"
-          onClick={onResetWorkspace}
+          onClick={handleReset}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 transition-colors cursor-pointer"
         >
           <Trash2 className="w-3.5 h-3.5" />
-          <span>Reset Workspace Data</span>
+          <span>{resetDone ? 'Workspace Reset' : 'Reset Workspace Data'}</span>
         </button>
       </div>
     </div>

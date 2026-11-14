@@ -43,6 +43,7 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [savedNow, setSavedNow] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = projects.filter((p) => {
@@ -92,6 +93,12 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
     e.target.value = '';
   };
 
+  const handleSaveCurrent = () => {
+    onSaveCurrent();
+    setSavedNow(true);
+    window.setTimeout(() => setSavedNow(false), 2000);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
@@ -122,11 +129,11 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={onSaveCurrent}
+            onClick={handleSaveCurrent}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Save Active ({activeConfig.title})</span>
+            {savedNow ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            <span>{savedNow ? 'Saved to Projects' : `Save Active (${activeConfig.title})`}</span>
           </button>
         </div>
       </div>

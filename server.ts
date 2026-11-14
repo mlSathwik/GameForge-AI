@@ -231,7 +231,7 @@ Choose thematic entity names, vivid hex colors matching the art style, clear pla
 ${JSON.stringify(parameters)}`,
         config: {
           systemInstruction:
-            'You are a gameplay balance tuner. Give 3 short, concrete, numeric suggestions referencing the actual slider values.',
+            'You are a gameplay balance tuner. Give 3 short, concrete, numeric suggestions referencing the actual slider values. Set severity strictly to "warning", "balanced", or "tip".',
           responseMimeType: 'application/json',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseSchema: {
@@ -242,7 +242,10 @@ ${JSON.stringify(parameters)}`,
                 items: {
                   type: Type.OBJECT,
                   properties: {
-                    severity: { type: Type.STRING },
+                    severity: {
+                      type: Type.STRING,
+                      description: 'Must be one of: "warning", "balanced", or "tip".',
+                    },
                     title: { type: Type.STRING },
                     message: { type: Type.STRING },
                   },

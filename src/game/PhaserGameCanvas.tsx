@@ -159,6 +159,19 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         }
 
         // Pointer drag / tap support for mobile & mouse convenience
+        this.input.on('pointerdown', () => {
+          if (playStateRef.current !== 'PLAYING') return;
+          if (
+            (this.activeGenre === 'platformer' || this.activeGenre === 'endless-runner') &&
+            this.player?.body &&
+            this.jumpsUsed < 2
+          ) {
+            this.player.setVelocityY(this.activeGenre === 'endless-runner' ? -470 : -440);
+            this.jumpsUsed += 1;
+            soundFx.playJump();
+          }
+        });
+
         this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
           if (playStateRef.current !== 'PLAYING' || !pointer.isDown) return;
           if (this.activeGenre === 'space-shooter' || this.activeGenre === 'treasure-collector') {
@@ -258,6 +271,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             this.level += 1;
             this.score += 120;
             soundFx.playLevelUp();
+            this.showFloatingBanner(`Level ${this.level} (+120 pts)`);
             this.buildPlatformerLevel(this.level);
             this.player.setPosition(70, LOGICAL_H - 95);
           }
@@ -460,6 +474,27 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         }
       }
 
+      private showFloatingBanner(text: string) {
+        const banner = this.add
+          .text(LOGICAL_W / 2, 110, text, {
+            fontFamily: 'Outfit, sans-serif',
+            fontSize: '26px',
+            fontStyle: 'bold',
+            color: '#22d3ee',
+            stroke: '#060913',
+            strokeThickness: 5,
+          })
+          .setOrigin(0.5)
+          .setDepth(30);
+        this.tweens.add({
+          targets: banner,
+          y: 78,
+          alpha: 0,
+          duration: 1100,
+          onComplete: () => banner.destroy(),
+        });
+      }
+
       update(time: number, delta: number) {
         const cfg = configRef.current;
 
@@ -471,7 +506,30 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           return;
         }
 
+        // Prevent Phaser from capturing keys when user is typing in prompt/inputs
+        const activeTag = typeof document !== 'undefined' ? document.activeElement?.tagName : '';
+        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        if (this.input.keyboard) {
+          this.input.keyboard.enabled = playStateRef.current === 'PLAYING' && !isTyping;
+        }
+
         this.drawAnimatedBackdrop(delta);
+
+        if (playStateRef.current === 'READY') {
+          if (!this.physics.world.isPaused) {
+            this.physics.pause();
+          }
+          if (
+            this.timeRemaining !== cfg.parameters.gameDuration ||
+            this.maxHealth !== cfg.parameters.playerHealth
+          ) {
+            this.timeRemaining = cfg.parameters.gameDuration;
+            this.health = cfg.parameters.playerHealth;
+            this.maxHealth = cfg.parameters.playerHealth;
+            this.emitTelemetrySnapshot(true);
+          }
+          return;
+        }
 
         if (playStateRef.current === 'PAUSED') {
           if (!this.physics.world.isPaused) {
@@ -495,8 +553,14 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         if (this.activeGenre === 'platformer' || this.activeGenre === 'endless-runner') {
           this.physics.world.gravity.y = cfg.parameters.gravity;
         }
+        if (cfg.parameters.playerHealth > this.maxHealth) {
+          this.health += cfg.parameters.playerHealth - this.maxHealth;
+        }
         this.maxHealth = cfg.parameters.playerHealth;
         if (this.health > this.maxHealth) this.health = this.maxHealth;
+        if (this.timeRemaining > cfg.parameters.gameDuration) {
+          this.timeRemaining = cfg.parameters.gameDuration;
+        }
 
         // Countdown timer
         this.secondAccumulator += delta;
@@ -527,9 +591,10 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
         const dt = delta / 1000;
         const moveFactor = playStateRef.current === 'PLAYING' ? 1 : 0.25;
+        const bgStyle = cfg.assets.backgroundStyle;
 
-        if (cfg.assets.backgroundStyle === 'grid-horizon' || this.activeGenre === 'endless-runner') {
-          g.lineStyle(1, accent, 0.14);
+        if (bgStyle === 'grid-horizon' || (this.activeGenre === 'endless-runner' && bgStyle === 'starfield')) {
+          g.lineStyle(1, accent, 0.16);
           for (let y = 240; y < LOGICAL_H; y += 32) {
             g.lineBetween(0, y, LOGICAL_W, y);
           }
@@ -537,8 +602,28 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           for (let x = -offset; x < LOGICAL_W; x += 48) {
             g.lineBetween(x, 240, x - 90, LOGICAL_H);
           }
+        } else if (bgStyle === 'twilight-peaks') {
+          g.fillStyle(accent, 0.08);
+          g.fillTriangle(0, LOGICAL_H, 160, 250, 340, LOGICAL_H);
+          g.fillTriangle(240, LOGICAL_H, 460, 210, 680, LOGICAL_H);
+          g.fillTriangle(540, LOGICAL_H, 720, 270, LOGICAL_W, LOGICAL_H);
+        } else if (bgStyle === 'vault-stones') {
+          g.lineStyle(1, accent, 0.12);
+          for (let x = 0; x < LOGICAL_W; x += 56) {
+            g.lineBetween(x, 0, x, LOGICAL_H);
+          }
+          for (let y = 0; y < LOGICAL_H; y += 56) {
+            g.lineBetween(0, y, LOGICAL_W, y);
+          }
+        } else if (bgStyle === 'minimal-dots') {
+          g.fillStyle(accent, 0.16);
+          for (let x = 32; x < LOGICAL_W; x += 48) {
+            for (let y = 32; y < LOGICAL_H; y += 48) {
+              g.fillCircle(x, y, 1.5);
+            }
+          }
         } else {
-          g.lineStyle(1, accent, 0.08);
+          g.lineStyle(1, accent, 0.07);
           for (let x = 0; x < LOGICAL_W; x += 64) {
             g.lineBetween(x, 0, x, LOGICAL_H);
           }
@@ -547,19 +632,21 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           }
         }
 
-        for (const s of this.bgStars) {
-          if (this.activeGenre === 'endless-runner') {
-            s.x -= s.speed * dt * moveFactor * 1.4;
-            if (s.x < 0) s.x = LOGICAL_W;
-          } else {
-            s.y += s.speed * dt * moveFactor;
-            if (s.y > LOGICAL_H) {
-              s.y = 0;
-              s.x = Phaser.Math.Between(0, LOGICAL_W);
+        if (bgStyle !== 'minimal-dots') {
+          for (const s of this.bgStars) {
+            if (this.activeGenre === 'endless-runner') {
+              s.x -= s.speed * dt * moveFactor * 1.4;
+              if (s.x < 0) s.x = LOGICAL_W;
+            } else {
+              s.y += s.speed * dt * moveFactor;
+              if (s.y > LOGICAL_H) {
+                s.y = 0;
+                s.x = Phaser.Math.Between(0, LOGICAL_W);
+              }
             }
+            g.fillStyle(0xe2e8f0, s.alpha);
+            g.fillCircle(s.x, s.y, s.size);
           }
-          g.fillStyle(0xe2e8f0, s.alpha);
-          g.fillCircle(s.x, s.y, s.size);
         }
       }
 
@@ -828,7 +915,14 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
     };
   }, [config.id, config.genre]);
 
+  const blurActiveControl = () => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  };
+
   const handleStart = () => {
+    blurActiveControl();
     if (playState === 'GAME_OVER') {
       handleRestart();
       return;
@@ -838,6 +932,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
   };
 
   const handlePauseResume = () => {
+    blurActiveControl();
     if (playState === 'PLAYING') {
       playStateRef.current = 'PAUSED';
       setPlayState('PAUSED');
@@ -848,6 +943,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
   };
 
   const handleRestart = () => {
+    blurActiveControl();
     restartTriggerRef.current += 1;
     playStateRef.current = 'PLAYING';
     setPlayState('PLAYING');

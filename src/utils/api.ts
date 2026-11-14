@@ -117,13 +117,21 @@ export async function fetchAiBalanceAdvice(
       };
     }
     const normalized: BalanceSuggestion[] = data.suggestions.map(
-      (s: { severity?: string; title?: string; message?: string }, idx: number) => ({
-        id: `ai-sug-${idx}`,
-        severity:
-          s.severity === 'warning' || s.severity === 'balanced' ? s.severity : 'tip',
-        title: s.title || 'Balance Recommendation',
-        message: s.message || '',
-      })
+      (s: { severity?: string; title?: string; message?: string }, idx: number) => {
+        const rawSev = (s.severity || '').toLowerCase();
+        const severity: BalanceSuggestion['severity'] =
+          rawSev === 'warning' || rawSev === 'high' || rawSev === 'critical'
+            ? 'warning'
+            : rawSev === 'balanced' || rawSev === 'ok'
+              ? 'balanced'
+              : 'tip';
+        return {
+          id: `ai-sug-${idx}`,
+          severity,
+          title: s.title || 'Balance Recommendation',
+          message: s.message || '',
+        };
+      }
     );
     return { suggestions: normalized, source: 'gemini' };
   } catch {

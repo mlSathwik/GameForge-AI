@@ -26,6 +26,9 @@ import { ParameterOptimizer } from './ParameterOptimizer';
 
 interface GameCreatorViewProps {
   activeConfig: GameConfig;
+  defaultGenre: GameGenre;
+  defaultDifficulty: DifficultyLevel;
+  defaultDuration: number;
   preferDemoMode: boolean;
   soundEnabled: boolean;
   onToggleSound: () => void;
@@ -47,6 +50,9 @@ const GENERATION_STEPS = [
 
 export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
   activeConfig,
+  defaultGenre,
+  defaultDifficulty,
+  defaultDuration,
   preferDemoMode,
   soundEnabled,
   onToggleSound,
@@ -132,12 +138,26 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
           onSubmit={handleGenerate}
           className="xl:col-span-5 rounded-xl border border-slate-800/90 bg-[#0B101E] p-5 space-y-5"
         >
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold text-white">AI Game Creator</h2>
-            <p className="text-xs text-slate-400">
-              Describe your gameplay idea and let Gemini AI synthesize a structured Phaser 3
-              prototype.
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-white">AI Game Creator</h2>
+              <p className="text-xs text-slate-400">
+                Describe your gameplay idea and let Gemini AI synthesize a structured Phaser 3
+                prototype.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setGenre(defaultGenre);
+                setDifficulty(defaultDifficulty);
+                setDuration(defaultDuration);
+              }}
+              className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#060913] text-slate-300 border border-slate-800 hover:border-cyan-500/40 hover:text-cyan-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Apply default genre, difficulty, and duration from Settings"
+            >
+              Use Defaults
+            </button>
           </div>
 
           {/* Example Prompts */}

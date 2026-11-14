@@ -412,6 +412,9 @@ export default function App() {
           {section === 'creator' && (
             <GameCreatorView
               activeConfig={activeConfig}
+              defaultGenre={settings.defaultGenre}
+              defaultDifficulty={settings.defaultDifficulty}
+              defaultDuration={settings.defaultDuration}
               preferDemoMode={settings.preferDemoMode}
               soundEnabled={settings.soundEnabled}
               onToggleSound={() =>
