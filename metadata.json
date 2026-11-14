@@ -1,0 +1,8 @@
+{
+  "name": "GameForge AI",
+  "description": "AI-powered 2D game prototype creator that turns natural language descriptions into playable Phaser 3 games with live parameter optimization and visual asset customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
