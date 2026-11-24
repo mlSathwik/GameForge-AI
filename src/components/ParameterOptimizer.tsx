@@ -16,7 +16,8 @@ import type {
 import {
   analyzeLocalBalance,
   DIFFICULTY_PRESETS,
-  FEATURED_TEMPLATES,
+  GAME_LIBRARY,
+  getInteractionCategory,
 } from '../data/presets';
 import { fetchAiBalanceAdvice } from '../utils/api';
 
@@ -33,15 +34,16 @@ interface SliderField {
   max: number;
   step: number;
   unit: string;
+  commandOnly?: boolean;
 }
 
 const SLIDER_FIELDS: SliderField[] = [
-  { key: 'playerSpeed', label: 'Player Speed', min: 120, max: 500, step: 5, unit: 'px/s' },
-  { key: 'enemySpeed', label: 'Enemy Speed', min: 60, max: 420, step: 5, unit: 'px/s' },
-  { key: 'gravity', label: 'Gravity', min: 0, max: 1200, step: 20, unit: 'px/s²' },
+  { key: 'playerSpeed', label: 'Player / Action Speed', min: 120, max: 500, step: 5, unit: 'px/s', commandOnly: true },
+  { key: 'enemySpeed', label: 'Enemy / Hazard Speed', min: 60, max: 420, step: 5, unit: 'px/s', commandOnly: true },
+  { key: 'gravity', label: 'Gravity', min: 0, max: 1200, step: 20, unit: 'px/s²', commandOnly: true },
   { key: 'difficulty', label: 'Difficulty', min: 1, max: 10, step: 1, unit: '/ 10' },
-  { key: 'spawnRate', label: 'Spawn Rate', min: 1, max: 10, step: 1, unit: '/ 10' },
-  { key: 'playerHealth', label: 'Player Health', min: 1, max: 10, step: 1, unit: 'HP' },
+  { key: 'spawnRate', label: 'Spawn / Intensity Rate', min: 1, max: 10, step: 1, unit: '/ 10' },
+  { key: 'playerHealth', label: 'Player Health / Lives', min: 1, max: 10, step: 1, unit: 'HP', commandOnly: true },
   { key: 'gameDuration', label: 'Game Duration', min: 20, max: 180, step: 5, unit: 'sec' },
 ];
 
@@ -53,6 +55,17 @@ export const ParameterOptimizer: React.FC<ParameterOptimizerProps> = ({
   const [aiSuggestions, setAiSuggestions] = useState<BalanceSuggestion[] | null>(null);
   const [adviceSource, setAdviceSource] = useState<'gemini' | 'heuristic'>('heuristic');
   const [loadingAdvice, setLoadingAdvice] = useState(false);
+
+  const isCommandBased =
+    getInteractionCategory(config.genre, config.interactionType) === 'command-based';
+
+  const visibleSliders = useMemo(
+    () =>
+      isCommandBased
+        ? SLIDER_FIELDS
+        : SLIDER_FIELDS.filter((f) => !f.commandOnly),
+    [isCommandBased]
+  );
 
   const localSuggestions = useMemo(
     () => analyzeLocalBalance(config.parameters, config.genre),
@@ -76,9 +89,9 @@ export const ParameterOptimizer: React.FC<ParameterOptimizerProps> = ({
       {
         ...preset,
         gravity:
-          config.genre === 'space-shooter' || config.genre === 'treasure-collector'
-            ? 0
-            : preset.gravity,
+          config.genre === 'platformer' || config.genre === 'endless-runner'
+            ? preset.gravity
+            : 0,
       },
       level
     );
@@ -87,7 +100,10 @@ export const ParameterOptimizer: React.FC<ParameterOptimizerProps> = ({
   const handleResetDefaults = () => {
     setAiSuggestions(null);
     const base =
-      FEATURED_TEMPLATES.find((t) => t.genre === config.genre)?.config.parameters ??
+      GAME_LIBRARY.find((t) => t.genre === config.genre)?.config.parameters ??
+      GAME_LIBRARY.find(
+        (t) => t.genre === 'adventure' && config.genre === 'treasure-collector'
+      )?.config.parameters ??
       DIFFICULTY_PRESETS.medium;
     onUpdateParameters({ ...base }, 'medium');
   };
@@ -108,7 +124,9 @@ export const ParameterOptimizer: React.FC<ParameterOptimizerProps> = ({
           <div>
             <h3 className="text-base font-semibold text-white">Game Parameter Optimization</h3>
             <p className="text-xs text-slate-400">
-              Live adjustments apply immediately to the active Phaser 3 physics simulation.
+              {isCommandBased
+                ? 'Live adjustments apply immediately to the active Phaser 3 physics simulation.'
+                : 'Tune puzzle difficulty, pacing intensity, and session duration live.'}
             </p>
           </div>
         </div>
@@ -144,7 +162,7 @@ export const ParameterOptimizer: React.FC<ParameterOptimizerProps> = ({
 
       {/* Sliders Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
-        {SLIDER_FIELDS.map((field) => {
+        {visibleSliders.map((field) => {
           const val = config.parameters[field.key];
           return (
             <div key={field.key} className="space-y-2">

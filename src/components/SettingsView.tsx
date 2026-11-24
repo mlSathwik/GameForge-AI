@@ -156,10 +156,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }
               className="w-full rounded-lg border border-slate-800 bg-[#060913] px-3 py-2 text-xs text-slate-100"
             >
-              <option value="space-shooter">Space Shooter</option>
-              <option value="platformer">2D Platformer</option>
-              <option value="endless-runner">Endless Runner</option>
-              <option value="treasure-collector">Treasure Collector</option>
+              <optgroup label="Command-Based Games">
+                <option value="space-shooter">Space Shooter</option>
+                <option value="platformer">2D Platformer</option>
+                <option value="endless-runner">Endless Runner</option>
+                <option value="snake">Snake Game</option>
+                <option value="racing">Racing Game</option>
+                <option value="adventure">Adventure Game</option>
+              </optgroup>
+              <optgroup label="No-Command Games">
+                <option value="bubble-shooter">Bubble Shooter</option>
+                <option value="match-3">Match-3 Puzzle</option>
+                <option value="idle-clicker">Idle Clicker</option>
+                <option value="jigsaw-puzzle">Jigsaw Puzzle</option>
+                <option value="memory-match">Memory Match</option>
+                <option value="color-sorting">Color Sorting</option>
+              </optgroup>
             </select>
           </div>
 

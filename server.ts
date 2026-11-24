@@ -56,6 +56,7 @@ async function startServer() {
       artStyle = 'Neon Sci-Fi',
       difficulty = 'medium',
       duration = 60,
+      interactionType = 'command-based',
     } = req.body ?? {};
 
     const ai = getGeminiClient();
@@ -68,21 +69,31 @@ async function startServer() {
       return;
     }
 
+    const isNoCommand = interactionType === 'no-command';
+    const allowedGenresText = isNoCommand
+      ? '"bubble-shooter", "match-3", "idle-clicker", "jigsaw-puzzle", "memory-match", or "color-sorting"'
+      : '"space-shooter", "platformer", "endless-runner", "snake", "racing", or "adventure"';
+    const interactionConstraint = isNoCommand
+      ? 'This MUST be a No-Command game controlled purely by mouse clicks, touch taps, drag-and-drop, or automatic progression. Do NOT mention keyboard keys (WASD, Arrows, Spacebar, Shift) anywhere in rules.controlsHint.'
+      : 'This is a Command-Based keyboard-controlled game. Mention the relevant keyboard controls clearly in rules.controlsHint.';
+
     try {
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
         contents: `Design a complete playable 2D game prototype configuration based on this user description:
 Prompt: "${String(prompt).slice(0, 600)}"
+Interaction Category: "${isNoCommand ? 'no-command' : 'command-based'}"
 Preferred Genre: "${genre}"
 Preferred Art Style: "${artStyle}"
 Difficulty Preset: "${difficulty}"
 Target Duration (seconds): ${Number(duration) || 60}
 
-Map the concept cleanly to one of the supported Phaser 3 engines: "space-shooter", "platformer", "endless-runner", or "treasure-collector".
+Map the concept cleanly to one of these supported engines matching the Interaction Category: ${allowedGenresText}.
+${interactionConstraint}
 Use these exact parameter scales:
 - playerSpeed: integer 120 to 500 (pixels/sec)
 - enemySpeed: integer 60 to 420 (pixels/sec)
-- gravity: integer 0 (for space-shooter or treasure-collector) or 500 to 1100 (for platformer or endless-runner)
+- gravity: integer 0 (all except platformer/endless-runner) or 500 to 1100 (for platformer or endless-runner)
 - difficulty: integer 1 to 10
 - spawnRate: integer 1 to 10 (1 = slow spawns, 5 = balanced, 10 = intense)
 - playerHealth: integer 1 to 10

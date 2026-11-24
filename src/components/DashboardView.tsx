@@ -72,6 +72,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => onNavigate('library')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 hover:bg-cyan-500/25 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Gamepad2 className="w-4 h-4" />
+                <span>Explore Game Library (12)</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate('assets')}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium bg-slate-800/80 text-slate-200 border border-slate-700 hover:border-cyan-500/40 transition-colors cursor-pointer whitespace-nowrap"
               >
@@ -90,7 +98,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('creator')}
+              onClick={() => onNavigate('play')}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 hover:bg-cyan-500/25 transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
@@ -125,8 +133,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
         <div className="rounded-xl border border-slate-800/90 bg-[#0B101E] p-4 space-y-1">
           <div className="text-xs text-slate-400">Playable Engines</div>
-          <div className="text-2xl font-mono font-semibold text-emerald-300 tabular-nums">4</div>
-          <div className="text-xs text-slate-500">Shooter · Platformer · Runner · Vault</div>
+          <div className="text-2xl font-mono font-semibold text-emerald-300 tabular-nums">12</div>
+          <div className="text-xs text-slate-500">6 Command-Based · 6 No-Command</div>
         </div>
       </section>
 
@@ -136,10 +144,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div>
             <h2 className="text-xl font-semibold text-white">Featured Game Templates</h2>
             <p className="text-xs text-slate-400">
-              Load any playable template directly into the Phaser 3 runtime or customize it in the
-              AI Creator.
+              Jump directly into playable prototypes or browse all 12 titles in the Game Library.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('library')}
+            className="text-xs font-medium text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer"
+          >
+            Browse All 12 Games
+          </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -170,7 +184,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                 <div className="p-4 space-y-2">
                   <div className="text-xs text-slate-400">
-                    {getGenreLabel(tpl.genre)} · {tpl.artStyle}
+                    {tpl.config.interactionType === 'no-command' ? 'No-Command' : 'Command-Based'} ·{' '}
+                    {getGenreLabel(tpl.genre)}
                   </div>
                   <h3 className="text-base font-semibold text-white">{tpl.title}</h3>
                   <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
@@ -182,11 +197,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="px-4 pb-4 pt-1 flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onLoadTemplate(tpl, true)}
+                  onClick={() => onLoadTemplate(tpl, false)}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Load & Play</span>
+                  <span>Play Now</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onLoadTemplate(tpl, true)}
+                  className="px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-200 border border-slate-700 hover:border-cyan-500/40 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Edit
                 </button>
               </div>
             </article>

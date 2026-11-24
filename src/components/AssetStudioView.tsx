@@ -167,19 +167,34 @@ export const AssetStudioView: React.FC<AssetStudioViewProps> = ({
     }
 
     if (tab === 'background') {
+      const styleBg =
+        assets.backgroundStyle === 'minimal-dots'
+          ? {
+              backgroundImage: `radial-gradient(${assets.accentColor}66 1.5px, transparent 1.5px)`,
+              backgroundSize: '18px 18px',
+            }
+          : assets.backgroundStyle === 'starfield'
+            ? {
+                backgroundImage: `radial-gradient(#ffffff 1px, transparent 1px), radial-gradient(${assets.accentColor}88 1.5px, transparent 1.5px)`,
+                backgroundSize: '26px 26px, 42px 42px',
+                backgroundPosition: '0 0, 12px 18px',
+              }
+            : assets.backgroundStyle === 'twilight-peaks'
+              ? {
+                  backgroundImage: `linear-gradient(180deg, ${assets.backgroundColor}, ${assets.accentColor}33)`,
+                }
+              : {
+                  backgroundImage: `linear-gradient(${assets.accentColor}33 1px, transparent 1px), linear-gradient(90deg, ${assets.accentColor}33 1px, transparent 1px)`,
+                  backgroundSize: assets.backgroundStyle === 'vault-stones' ? '30px 30px' : '20px 20px',
+                };
+
       return (
         <div
           className="w-full h-36 rounded-lg border border-slate-700/60 relative overflow-hidden flex items-center justify-center"
           style={{ backgroundColor: assets.backgroundColor }}
         >
-          <div
-            className="absolute inset-0 opacity-30"
-            style={{
-              backgroundImage: `linear-gradient(${assets.accentColor}33 1px, transparent 1px), linear-gradient(90deg, ${assets.accentColor}33 1px, transparent 1px)`,
-              backgroundSize: '24px 24px',
-            }}
-          />
-          <span className="relative text-xs font-mono text-slate-200 bg-slate-950/70 px-3 py-1 rounded">
+          <div className="absolute inset-0 opacity-60" style={styleBg} />
+          <span className="relative text-xs font-mono text-slate-200 bg-slate-950/75 px-3 py-1 rounded">
             {BG_STYLES.find((b) => b.id === assets.backgroundStyle)?.label}
           </span>
         </div>
@@ -194,29 +209,93 @@ export const AssetStudioView: React.FC<AssetStudioViewProps> = ({
           : tab === 'obstacle'
             ? assets.obstacleColor
             : assets.collectibleColor;
+    const strokeW = assets.theme === 'Cartoon' ? 3 : 2;
 
     return (
       <svg viewBox="0 0 64 64" className="w-28 h-28">
-        {tab === 'player' && (
-          <polygon
-            points="32,6 54,50 38,40 32,56 26,40 10,50"
-            fill={color}
-            stroke={assets.accentColor}
-            strokeWidth={assets.theme === 'Cartoon' ? 3.5 : 2}
-          />
-        )}
-        {tab === 'enemy' && (
+        {tab === 'player' && assets.playerShape === 'starfighter' && (
           <>
             <polygon
-              points="32,8 56,32 32,56 8,32"
+              points="32,6 54,50 38,40 32,56 26,40 10,50"
+              fill={color}
+              stroke={assets.accentColor}
+              strokeWidth={strokeW}
+            />
+            <circle cx="32" cy="28" r="5" fill="#ffffff" />
+          </>
+        )}
+        {tab === 'player' && assets.playerShape === 'interceptor' && (
+          <>
+            <polygon
+              points="32,8 56,46 42,46 36,34 28,34 22,46 8,46"
+              fill={color}
+              stroke={assets.accentColor}
+              strokeWidth={strokeW}
+            />
+            <rect x="29" y="18" width="6" height="14" rx="2" fill="#ffffff" />
+          </>
+        )}
+        {tab === 'player' && assets.playerShape === 'knight' && (
+          <>
+            <rect x="16" y="20" width="32" height="36" rx="6" fill={color} stroke={assets.accentColor} strokeWidth={strokeW} />
+            <rect x="19" y="8" width="26" height="16" rx="4" fill={assets.accentColor} />
+            <rect x="30" y="13" width="12" height="5" rx="1" fill="#ffffff" />
+          </>
+        )}
+        {tab === 'player' && assets.playerShape === 'runner' && (
+          <>
+            <polygon
+              points="22,12 46,20 40,42 50,56 30,48 14,56 18,32"
+              fill={color}
+              stroke={assets.accentColor}
+              strokeWidth={strokeW}
+            />
+            <circle cx="35" cy="18" r="5" fill="#ffffff" />
+          </>
+        )}
+        {tab === 'player' && assets.playerShape === 'explorer' && (
+          <>
+            <circle cx="32" cy="32" r="21" fill={color} stroke={assets.accentColor} strokeWidth="3.5" />
+            <circle cx="38" cy="27" r="5" fill="#ffffff" />
+          </>
+        )}
+
+        {tab === 'enemy' && assets.enemyShape === 'ufo' && (
+          <>
+            <ellipse cx="32" cy="34" rx="24" ry="11" fill={color} stroke="#ffffff" strokeWidth="2" />
+            <circle cx="32" cy="26" r="10" fill={assets.accentColor} stroke="#ffffff" strokeWidth="1.5" />
+          </>
+        )}
+        {tab === 'enemy' && (assets.enemyShape === 'drone' || assets.enemyShape === 'sentinel') && (
+          <>
+            <rect
+              x="12"
+              y="14"
+              width="40"
+              height="36"
+              rx={assets.enemyShape === 'sentinel' ? 4 : 10}
               fill={color}
               stroke="#ffffff"
               strokeWidth="2"
             />
+            <rect x="19" y="26" width="26" height="10" rx="3" fill="#0f172a" />
+            <circle cx="32" cy="31" r="4" fill="#fde047" />
+          </>
+        )}
+        {tab === 'enemy' && assets.enemyShape === 'orb' && (
+          <>
+            <circle cx="32" cy="32" r="20" fill={color} stroke="#ffffff" strokeWidth="2.5" />
+            <circle cx="32" cy="32" r="8" fill="#0f172a" />
+          </>
+        )}
+        {tab === 'enemy' && assets.enemyShape === 'phantom' && (
+          <>
+            <polygon points="32,8 56,32 32,56 8,32" fill={color} stroke="#ffffff" strokeWidth="2" />
             <circle cx="32" cy="32" r="7" fill="#0f172a" />
           </>
         )}
-        {tab === 'obstacle' && (
+
+        {tab === 'obstacle' && assets.obstacleShape === 'asteroid' && (
           <polygon
             points="18,10 46,12 56,32 44,52 18,54 8,34"
             fill={color}
@@ -224,7 +303,41 @@ export const AssetStudioView: React.FC<AssetStudioViewProps> = ({
             strokeWidth="2"
           />
         )}
-        {tab === 'collectible' && (
+        {tab === 'obstacle' && assets.obstacleShape === 'spike' && (
+          <polygon points="32,8 56,54 8,54" fill={color} stroke="#f43f5e" strokeWidth="2.5" />
+        )}
+        {tab === 'obstacle' && assets.obstacleShape === 'laser-gate' && (
+          <>
+            <rect x="21" y="8" width="22" height="48" rx="3" fill={color} />
+            <rect x="27" y="12" width="10" height="40" fill="#f97316" />
+          </>
+        )}
+        {tab === 'obstacle' && (assets.obstacleShape === 'pillar' || assets.obstacleShape === 'crate') && (
+          <rect
+            x="12"
+            y="12"
+            width="40"
+            height="40"
+            rx={assets.obstacleShape === 'crate' ? 4 : 8}
+            fill={color}
+            stroke="#ffffff"
+            strokeOpacity="0.4"
+            strokeWidth="2.5"
+          />
+        )}
+
+        {tab === 'collectible' && (assets.collectibleShape === 'crystal' || assets.collectibleShape === 'relic') && (
+          <polygon points="32,8 52,32 32,56 12,32" fill={color} stroke="#ffffff" strokeWidth="2.5" />
+        )}
+        {tab === 'collectible' && assets.collectibleShape === 'star' && (
+          <polygon
+            points="32,8 39,24 56,26 43,38 46,55 32,46 18,55 21,38 8,26 25,24"
+            fill={color}
+            stroke="#ffffff"
+            strokeWidth="2"
+          />
+        )}
+        {tab === 'collectible' && (assets.collectibleShape === 'coin' || assets.collectibleShape === 'energy-orb') && (
           <>
             <circle cx="32" cy="32" r="20" fill={color} stroke="#ffffff" strokeWidth="2.5" />
             <circle cx="26" cy="26" r="5" fill="#ffffff" fillOpacity="0.45" />

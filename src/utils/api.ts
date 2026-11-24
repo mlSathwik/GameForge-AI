@@ -5,6 +5,7 @@ import type {
   GameConfig,
   GameGenre,
   GameParameters,
+  InteractionCategory,
 } from '../types/game';
 import {
   analyzeLocalBalance,
@@ -34,12 +35,20 @@ export async function generateGameConfig(params: {
   artStyle: ArtStyle;
   difficulty: DifficultyLevel;
   duration: number;
+  interactionType?: InteractionCategory;
   forceDemo?: boolean;
 }): Promise<{ config: GameConfig; usedDemo: boolean; note?: string }> {
-  const { prompt, genre, artStyle, difficulty, duration, forceDemo } = params;
+  const { prompt, genre, artStyle, difficulty, duration, interactionType, forceDemo } = params;
 
   if (forceDemo) {
-    const demoConfig = buildDemoConfigFromPrompt(prompt, genre, artStyle, difficulty, duration);
+    const demoConfig = buildDemoConfigFromPrompt(
+      prompt,
+      genre,
+      artStyle,
+      difficulty,
+      duration,
+      interactionType
+    );
     return {
       config: demoConfig,
       usedDemo: true,
@@ -51,11 +60,18 @@ export async function generateGameConfig(params: {
     const res = await fetch('/api/generate-game', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, genre, artStyle, difficulty, duration }),
+      body: JSON.stringify({ prompt, genre, artStyle, difficulty, duration, interactionType }),
     });
     const data = await res.json();
     if (!res.ok || !data.config) {
-      const demoConfig = buildDemoConfigFromPrompt(prompt, genre, artStyle, difficulty, duration);
+      const demoConfig = buildDemoConfigFromPrompt(
+        prompt,
+        genre,
+        artStyle,
+        difficulty,
+        duration,
+        interactionType
+      );
       return {
         config: demoConfig,
         usedDemo: true,
@@ -71,7 +87,8 @@ export async function generateGameConfig(params: {
       genre,
       artStyle,
       difficulty,
-      duration
+      duration,
+      interactionType
     );
     return {
       config: {
@@ -82,7 +99,14 @@ export async function generateGameConfig(params: {
       usedDemo: false,
     };
   } catch {
-    const demoConfig = buildDemoConfigFromPrompt(prompt, genre, artStyle, difficulty, duration);
+    const demoConfig = buildDemoConfigFromPrompt(
+      prompt,
+      genre,
+      artStyle,
+      difficulty,
+      duration,
+      interactionType
+    );
     return {
       config: demoConfig,
       usedDemo: true,

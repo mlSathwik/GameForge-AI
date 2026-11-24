@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   LayoutDashboard,
+  Library,
   Wand2,
   FolderKanban,
   Palette,
@@ -20,6 +21,7 @@ import type {
   GameConfig,
   GameParameters,
   GameTelemetry,
+  LibraryGameEntry,
   NavSection,
   SavedProject,
 } from './types/game';
@@ -36,6 +38,8 @@ import {
 } from './utils/storage';
 import { fetchAiHealth, type AiHealthStatus } from './utils/api';
 import { DashboardView } from './components/DashboardView';
+import { GameLibraryView } from './components/GameLibraryView';
+import { DedicatedGameView } from './components/DedicatedGameView';
 import { GameCreatorView } from './components/GameCreatorView';
 import { MyProjectsView } from './components/MyProjectsView';
 import { AssetStudioView } from './components/AssetStudioView';
@@ -44,6 +48,7 @@ import { SettingsView } from './components/SettingsView';
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'library', label: 'Game Library', icon: Library },
   { id: 'creator', label: 'Create Game', icon: Wand2 },
   { id: 'projects', label: 'My Projects', icon: FolderKanban },
   { id: 'assets', label: 'Asset Studio', icon: Palette },
@@ -113,9 +118,25 @@ export default function App() {
       id: `game-${Date.now()}`,
       createdAt: new Date().toISOString(),
     });
-    if (openCreator) {
-      handleNavigate('creator');
-    }
+    handleNavigate(openCreator ? 'creator' : 'play');
+  };
+
+  const handlePlayLibraryGame = (entry: LibraryGameEntry) => {
+    setActiveConfig({
+      ...entry.config,
+      id: `game-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    });
+    handleNavigate('play');
+  };
+
+  const handleCustomizeLibraryGame = (entry: LibraryGameEntry) => {
+    setActiveConfig({
+      ...entry.config,
+      id: `game-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    });
+    handleNavigate('creator');
   };
 
   const handleConfigChange = (nextConfig: GameConfig) => {
@@ -260,7 +281,10 @@ export default function App() {
           ? 'bg-slate-950'
           : 'bg-[#060913]';
 
-  const currentSectionLabel = NAV_ITEMS.find((i) => i.id === section)?.label ?? 'Dashboard';
+  const currentSectionLabel =
+    section === 'play'
+      ? activeConfig.title
+      : NAV_ITEMS.find((i) => i.id === section)?.label ?? 'Dashboard';
 
   return (
     <div className={`min-h-screen ${canvasBgClass} text-slate-100 flex`}>
@@ -278,7 +302,7 @@ export default function App() {
         <nav className="flex-1 px-3 py-5 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = section === item.id;
+            const active = section === item.id || (section === 'play' && item.id === 'library');
             return (
               <button
                 key={item.id}
@@ -301,7 +325,7 @@ export default function App() {
           <div className="text-xs text-slate-500">Active Prototype</div>
           <button
             type="button"
-            onClick={() => handleNavigate('creator')}
+            onClick={() => handleNavigate('play')}
             className="w-full text-left rounded-lg border border-slate-800 bg-[#060913] p-3 hover:border-cyan-500/40 transition-colors cursor-pointer"
           >
             <div className="text-xs font-semibold text-white truncate">{activeConfig.title}</div>
@@ -333,7 +357,7 @@ export default function App() {
             <nav className="flex-1 px-3 py-4 space-y-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
-                const active = section === item.id;
+                const active = section === item.id || (section === 'play' && item.id === 'library');
                 return (
                   <button
                     key={item.id}
@@ -406,6 +430,30 @@ export default function App() {
               onNavigate={handleNavigate}
               onLoadTemplate={handleLoadTemplate}
               onOpenProject={handleOpenProject}
+            />
+          )}
+
+          {section === 'library' && (
+            <GameLibraryView
+              onPlayGame={handlePlayLibraryGame}
+              onCustomizeGame={handleCustomizeLibraryGame}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {section === 'play' && (
+            <DedicatedGameView
+              activeConfig={activeConfig}
+              preferDemoMode={settings.preferDemoMode}
+              soundEnabled={settings.soundEnabled}
+              onToggleSound={() =>
+                setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))
+              }
+              onUpdateParameters={handleUpdateParameters}
+              onSaveProject={handleSaveProject}
+              onTelemetry={setTelemetry}
+              onGameOverScore={handleGameOverScore}
+              onNavigate={handleNavigate}
             />
           )}
 

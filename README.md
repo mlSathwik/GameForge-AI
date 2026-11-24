@@ -1,20 +1,23 @@
 # GameForge AI — AI-Powered Game Prototype Creator
 
-GameForge AI is an AI-powered 2D game creation studio that converts natural-language game descriptions into playable **Phaser 3** prototypes with real-time parameter tuning, visual asset customization, Local Storage persistence, and runtime analytics.
+GameForge AI is an AI-powered 2D game creation studio and interactive game library that converts natural-language game descriptions into playable prototypes with real-time parameter tuning, visual asset customization, Local Storage persistence, and runtime analytics.
 
 ## Features
 
-- **Natural-Language AI Game Creator**: Describe any arcade concept (Space Shooter, 2D Platformer, Endless Runner, or Treasure Collector) and generate a validated JSON game blueprint via **Gemini AI** (`gemini-4-hydrogen`), complete with a clearly labeled **Demo Mode** fallback when offline.
-- **Playable Phaser 3 Preview**: Real-time playable 2D engine supporting keyboard controls (`WASD` / `Arrow Keys` / `Spacebar`), score counter, health system, countdown timer, start/pause/resume/restart controls, synthesized Web Audio sound effects, and Game Over summaries.
-- **Asset Studio**: Customize player, enemy, obstacle, collectible, and background appearances across 5 visual themes (`Neon Sci-Fi`, `Pixel Art`, `Cartoon`, `Minimalist`, `Retro Arcade`) and color palettes, or generate custom SVG sprites via Gemini AI that render directly in Phaser 3.
-- **Live Game Parameter Optimization**: Interactive sliders for Player Speed, Enemy Speed, Gravity, Difficulty, Spawn Rate, Player Health, and Game Duration with Easy/Medium/Hard presets, Defaults Reset, and AI balance suggestions.
-- **My Projects (Local Storage)**: Save, rename, open, duplicate, delete, import, and export game configurations as JSON.
+- **Dual-Category Game Library (12 Playable Games)**:
+  - **Command-Based Games (Keyboard Controlled)**: Space Shooter, 2D Platformer, Endless Runner, Snake Game, Racing Game, and Adventure Game powered by **Phaser 3** with clear keyboard bindings, pause/resume, and restart.
+  - **No-Command Games (Pointer / Touch / Drag-and-Drop / Auto)**: Bubble Shooter, Match-3 Puzzle, Idle Clicker, Jigsaw Puzzle, Memory Match, and Color Sorting Puzzle — playable with zero keyboard input.
+- **Natural-Language AI Game Creator**: Choose **Command-Based** or **No-Command**, describe your game idea, and generate a validated JSON blueprint via **Gemini AI** (`gemini-4-hydrogen`), complete with a clearly labeled **Demo Mode** fallback when offline.
+- **Dedicated Playable Experiences**: Every game card launches a dedicated playable viewport tailored to its interaction model, live scoring, countdown timer, and synthesized Web Audio sound effects.
+- **Asset Studio**: Customize characters, enemies, obstacles, collectibles, and backgrounds across 5 visual themes (`Neon Sci-Fi`, `Pixel Art`, `Cartoon`, `Minimalist`, `Retro Arcade`) and color palettes, or generate custom SVG sprites via Gemini AI.
+- **Live Game Parameter Optimization**: Tune physics, difficulty, spawn rate, health, and duration live with Easy/Medium/Hard presets and AI balance suggestions.
+- **My Projects (Local Storage)**: Filter by category or genre, save, rename, duplicate, delete, import, and export game configurations as JSON.
 - **Game Analytics**: Real-time FPS, active entity counts, generation latency, difficulty comparisons, and radar parameter profiles built with **Recharts**.
 
 ## Technology Stack
 
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide React
-- **2D Game Engine**: Phaser 3 (Arcade Physics + procedural/SVG textures)
+- **2D Game Engines**: Phaser 3 (Command-Based Arcade Physics) + Interactive HTML5 Canvas & Pointer Engines (No-Command Puzzles)
 - **AI Integration**: `@google/genai` SDK (`gemini-4-hydrogen`) executed securely through Express backend endpoints (`/api/*`)
 - **Analytics**: Recharts
 - **Persistence**: Browser `localStorage`
@@ -26,19 +29,23 @@ GameForge AI is an AI-powered 2D game creation studio that converts natural-lang
 ├── index.html                      # Entry HTML & typography
 ├── metadata.json                   # Applet metadata & server capability
 ├── src/
-│   ├── App.tsx                     # Workspace layout & state orchestration
+│   ├── App.tsx                     # Workspace layout & navigation orchestration
 │   ├── index.css                   # Tailwind v4 & custom slider styling
 │   ├── types/game.ts               # Shared TypeScript interfaces
-│   ├── data/presets.ts             # Templates, palettes, validation & demo builder
+│   ├── data/presets.ts             # 12-game library, palettes, validation & demo builder
 │   ├── utils/
 │   │   ├── api.ts                  # Client wrappers for /api/* & fallback logic
 │   │   └── storage.ts              # Browser Local Storage & JSON import/export
 │   ├── game/
-│   │   ├── PhaserGameCanvas.tsx    # Multi-genre Phaser 3 runtime & HUD
+│   │   ├── GamePreviewPlayer.tsx   # Interaction-aware engine router
+│   │   ├── PhaserGameCanvas.tsx    # Command-Based Phaser 3 runtime (6 genres)
+│   │   ├── NoCommandGameCanvas.tsx # No-Command interactive runtime (6 genres)
 │   │   ├── textureGenerator.ts     # Procedural & SVG-to-Phaser texture builder
 │   │   └── soundFx.ts              # Web Audio API sound effects synthesizer
 │   └── components/
 │       ├── DashboardView.tsx       # Welcome hero, templates & recent projects
+│       ├── GameLibraryView.tsx     # Dual-category library, search & filters
+│       ├── DedicatedGameView.tsx   # Individual playable game view & controls
 │       ├── GameCreatorView.tsx     # AI prompt creator + live preview
 │       ├── ParameterOptimizer.tsx  # Live sliders, presets & AI balance advice
 │       ├── MyProjectsView.tsx      # Saved prototypes CRUD & JSON export

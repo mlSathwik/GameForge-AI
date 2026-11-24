@@ -8,6 +8,8 @@ import {
   Check,
   AlertCircle,
   Loader2,
+  Keyboard,
+  MousePointerClick,
 } from 'lucide-react';
 import type {
   ArtStyle,
@@ -16,12 +18,19 @@ import type {
   GameGenre,
   GameParameters,
   GameTelemetry,
+  InteractionCategory,
   NavSection,
 } from '../types/game';
-import { ART_STYLES, EXAMPLE_PROMPTS, getGenreLabel } from '../data/presets';
+import {
+  ART_STYLES,
+  EXAMPLE_PROMPTS,
+  NO_COMMAND_GENRES,
+  getGenreLabel,
+  getInteractionCategory,
+} from '../data/presets';
 import { generateGameConfig } from '../utils/api';
 import { exportConfigAsJson } from '../utils/storage';
-import { PhaserGameCanvas } from '../game/PhaserGameCanvas';
+import { GamePreviewPlayer } from '../game/GamePreviewPlayer';
 import { ParameterOptimizer } from './ParameterOptimizer';
 
 interface GameCreatorViewProps {
@@ -41,11 +50,20 @@ interface GameCreatorViewProps {
   onRecordGeneration: (timeMs: number) => void;
 }
 
+const CREATOR_COMMAND_GENRES: GameGenre[] = [
+  'space-shooter',
+  'platformer',
+  'endless-runner',
+  'snake',
+  'racing',
+  'adventure',
+];
+
 const GENERATION_STEPS = [
   'Understanding game concept...',
   'Designing gameplay mechanics...',
   'Configuring game rules and entities...',
-  'Preparing playable Phaser 3 preview...',
+  'Preparing playable interactive preview...',
 ];
 
 export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
@@ -64,8 +82,12 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
   onNavigate,
   onRecordGeneration,
 }) => {
+  const initialCategory = getInteractionCategory(activeConfig.genre, activeConfig.interactionType);
+  const [interactionType, setInteractionType] = useState<InteractionCategory>(initialCategory);
   const [prompt, setPrompt] = useState(activeConfig.prompt);
-  const [genre, setGenre] = useState<GameGenre>(activeConfig.genre);
+  const [genre, setGenre] = useState<GameGenre>(
+    activeConfig.genre === 'treasure-collector' ? 'adventure' : activeConfig.genre
+  );
   const [artStyle, setArtStyle] = useState<ArtStyle>(activeConfig.artStyle);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(activeConfig.difficultyLabel);
   const [duration, setDuration] = useState<number>(activeConfig.parameters.gameDuration);
@@ -77,11 +99,22 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
 
   useEffect(() => {
     setPrompt(activeConfig.prompt);
-    setGenre(activeConfig.genre);
+    const cat = getInteractionCategory(activeConfig.genre, activeConfig.interactionType);
+    setInteractionType(cat);
+    setGenre(activeConfig.genre === 'treasure-collector' ? 'adventure' : activeConfig.genre);
     setArtStyle(activeConfig.artStyle);
     setDifficulty(activeConfig.difficultyLabel);
     setDuration(activeConfig.parameters.gameDuration);
-  }, [activeConfig.id]);
+  }, [activeConfig.id, activeConfig.genre, activeConfig.interactionType]);
+
+  const handleInteractionSwitch = (nextCat: InteractionCategory) => {
+    setInteractionType(nextCat);
+    if (nextCat === 'command-based' && NO_COMMAND_GENRES.includes(genre)) {
+      setGenre('space-shooter');
+    } else if (nextCat === 'no-command' && !NO_COMMAND_GENRES.includes(genre)) {
+      setGenre('bubble-shooter');
+    }
+  };
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,6 +135,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
       artStyle,
       difficulty,
       duration,
+      interactionType,
       forceDemo: preferDemoMode,
     });
     const elapsed = Math.round(performance.now() - started);
@@ -129,6 +163,11 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
     window.setTimeout(() => setSavedToast(false), 2000);
   };
 
+  const genreOptions =
+    interactionType === 'no-command' ? NO_COMMAND_GENRES : CREATOR_COMMAND_GENRES;
+
+  const activeCategory = getInteractionCategory(activeConfig.genre, activeConfig.interactionType);
+
   return (
     <div className="space-y-6">
       {/* Top Split: Prompt Form + Live Playable Game Preview */}
@@ -142,14 +181,15 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
             <div className="space-y-1">
               <h2 className="text-lg font-semibold text-white">AI Game Creator</h2>
               <p className="text-xs text-slate-400">
-                Describe your gameplay idea and let Gemini AI synthesize a structured Phaser 3
-                prototype.
+                Describe your gameplay idea and choose Command-Based or No-Command interaction.
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setGenre(defaultGenre);
+                const defCat = getInteractionCategory(defaultGenre);
+                setInteractionType(defCat);
+                setGenre(defaultGenre === 'treasure-collector' ? 'adventure' : defaultGenre);
                 setDifficulty(defaultDifficulty);
                 setDuration(defaultDuration);
               }}
@@ -158,6 +198,37 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
             >
               Use Defaults
             </button>
+          </div>
+
+          {/* Interaction Category Selector */}
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-slate-300">Interaction Category</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleInteractionSwitch('command-based')}
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  interactionType === 'command-based'
+                    ? 'bg-cyan-500/15 border-cyan-500 text-cyan-300'
+                    : 'bg-[#060913] border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Keyboard className="w-3.5 h-3.5 shrink-0" />
+                <span>Command-Based</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleInteractionSwitch('no-command')}
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  interactionType === 'no-command'
+                    ? 'bg-violet-500/20 border-violet-500 text-violet-300'
+                    : 'bg-[#060913] border-slate-800 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <MousePointerClick className="w-3.5 h-3.5 shrink-0" />
+                <span>No-Command</span>
+              </button>
+            </div>
           </div>
 
           {/* Example Prompts */}
@@ -170,6 +241,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
                   type="button"
                   onClick={() => {
                     setPrompt(ex.prompt);
+                    setInteractionType(ex.category);
                     setGenre(ex.genre);
                   }}
                   className="px-2.5 py-1 rounded-md text-xs font-medium bg-[#060913] text-slate-300 border border-slate-800 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors cursor-pointer whitespace-nowrap"
@@ -190,7 +262,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
               rows={4}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Describe player mechanics, enemies, obstacles, collectibles, and pacing..."
+              placeholder="Describe player mechanics, enemies or puzzles, goals, and pacing..."
               className="w-full rounded-lg border border-slate-800 bg-[#060913] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 transition-colors resize-none"
               required
             />
@@ -208,10 +280,11 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
                 onChange={(e) => setGenre(e.target.value as GameGenre)}
                 className="w-full rounded-lg border border-slate-800 bg-[#060913] px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
               >
-                <option value="space-shooter">Space Shooter</option>
-                <option value="platformer">2D Platformer</option>
-                <option value="endless-runner">Endless Runner</option>
-                <option value="treasure-collector">Treasure Collector</option>
+                {genreOptions.map((g) => (
+                  <option key={g} value={g}>
+                    {getGenreLabel(g)}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -321,6 +394,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
                 <span>Generated Configuration</span>
               </div>
               <span className="text-xs font-mono text-slate-400">
+                {activeCategory === 'command-based' ? 'Command-Based' : 'No-Command'} ·{' '}
                 {activeConfig.source === 'gemini'
                   ? 'Gemini AI'
                   : activeConfig.source === 'demo'
@@ -342,7 +416,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
                 </div>
               </div>
               <div className="rounded-lg bg-[#060913] border border-slate-800/80 p-2.5">
-                <div className="text-slate-500">Enemy</div>
+                <div className="text-slate-500">Challenge</div>
                 <div className="text-slate-200 font-medium truncate">
                   {activeConfig.entities.enemyName}
                 </div>
@@ -363,12 +437,13 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
           </div>
         </form>
 
-        {/* Right: Playable Phaser 3 Preview + Quick Actions */}
+        {/* Right: Playable Preview + Quick Actions */}
         <div className="xl:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-white">{activeConfig.title}</h2>
               <p className="text-xs text-slate-400">
+                {activeCategory === 'command-based' ? 'Command-Based' : 'No-Command'} ·{' '}
                 {getGenreLabel(activeConfig.genre)} · {activeConfig.artStyle} ·{' '}
                 {activeConfig.rules.pointsPerCollectible} pts per{' '}
                 {activeConfig.entities.collectibleName}
@@ -412,7 +487,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
             </div>
           </div>
 
-          <PhaserGameCanvas
+          <GamePreviewPlayer
             config={activeConfig}
             soundEnabled={soundEnabled}
             onToggleSound={onToggleSound}
@@ -426,7 +501,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
               <span className="text-slate-200">{activeConfig.rules.winCondition}</span>
             </div>
             <div>
-              <span className="text-slate-400">Hazards: </span>
+              <span className="text-slate-400">Challenge Summary: </span>
               <span className="text-slate-200">{activeConfig.rules.hazardSummary}</span>
             </div>
           </div>

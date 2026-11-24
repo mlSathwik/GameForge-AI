@@ -1,8 +1,23 @@
-export type GameGenre =
+export type InteractionCategory = 'command-based' | 'no-command';
+
+export type CommandBasedGenre =
   | 'space-shooter'
   | 'platformer'
   | 'endless-runner'
+  | 'snake'
+  | 'racing'
+  | 'adventure'
   | 'treasure-collector';
+
+export type NoCommandGenre =
+  | 'bubble-shooter'
+  | 'match-3'
+  | 'idle-clicker'
+  | 'jigsaw-puzzle'
+  | 'memory-match'
+  | 'color-sorting';
+
+export type GameGenre = CommandBasedGenre | NoCommandGenre;
 
 export type ArtStyle =
   | 'Neon Sci-Fi'
@@ -15,6 +30,8 @@ export type DifficultyLevel = 'easy' | 'medium' | 'hard';
 
 export type NavSection =
   | 'dashboard'
+  | 'library'
+  | 'play'
   | 'creator'
   | 'projects'
   | 'assets'
@@ -80,22 +97,44 @@ export interface EntityProfile {
   collectibleName: string;
 }
 
+export interface KeyboardBinding {
+  keys: string;
+  action: string;
+}
+
 export interface GameConfig {
   id: string;
   title: string;
   tagline: string;
   prompt: string;
   genre: GameGenre;
+  interactionType?: InteractionCategory;
   artStyle: ArtStyle;
   difficultyLabel: DifficultyLevel;
   source: 'gemini' | 'demo' | 'template' | 'custom';
   generationTimeMs: number;
   createdAt: string;
+  thumbnailUrl?: string;
+  keyboardBindings?: KeyboardBinding[];
   parameters: GameParameters;
   assets: AssetCustomization;
   rules: GameRules;
   entities: EntityProfile;
   balanceNotes: string[];
+}
+
+export interface LibraryGameEntry {
+  id: string;
+  title: string;
+  shortDescription: string;
+  category: InteractionCategory;
+  genre: GameGenre;
+  difficulty: DifficultyLevel;
+  artStyle: ArtStyle;
+  thumbnailUrl: string;
+  interactionSummary: string;
+  keyboardBindings?: KeyboardBinding[];
+  config: GameConfig;
 }
 
 export interface SavedProject {

@@ -13,6 +13,8 @@ import type { GameConfig, GameTelemetry, PlayState } from '../types/game';
 import { generateGameTextures } from './textureGenerator';
 import { soundFx } from './soundFx';
 
+import { getKeyboardBindingsForGenre } from '../data/presets';
+
 interface PhaserGameCanvasProps {
   config: GameConfig;
   soundEnabled: boolean;
@@ -23,6 +25,9 @@ interface PhaserGameCanvasProps {
 
 const LOGICAL_W = 800;
 const LOGICAL_H = 480;
+const SNAKE_CELL = 25;
+const SNAKE_COLS = 32;
+const SNAKE_ROWS = 19;
 
 export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
   config,
@@ -83,7 +88,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
     class ForgeMainScene extends Phaser.Scene {
       private player!: Phaser.Physics.Arcade.Sprite;
       private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-      private wasd!: Record<'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT', Phaser.Input.Keyboard.Key>;
+      private wasd!: Record<'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT' | 'E', Phaser.Input.Keyboard.Key>;
       private lasers!: Phaser.Physics.Arcade.Group;
       private enemies!: Phaser.Physics.Arcade.Group;
       private obstacles!: Phaser.Physics.Arcade.Group;
@@ -92,6 +97,17 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
       private bgStars: { x: number; y: number; speed: number; size: number; alpha: number }[] = [];
       private bgGraphics!: Phaser.GameObjects.Graphics;
+      private snakeGraphics!: Phaser.GameObjects.Graphics;
+
+      // Snake state
+      private snakeBody: { x: number; y: number }[] = [];
+      private snakeDir: { x: number; y: number } = { x: 1, y: 0 };
+      private snakeQueue: { x: number; y: number }[] = [];
+      private snakeOrb: { x: number; y: number; bonus: boolean } = { x: 20, y: 9, bonus: false };
+      private snakeTickAccum = 0;
+
+      // Racing road scroll
+      private roadScrollOffset = 0;
 
       private score = 0;
       private health = 4;
@@ -109,6 +125,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
       private invulnUntil = 0;
       private jumpsUsed = 0;
       private dashCooldownUntil = 0;
+      private stunCooldownUntil = 0;
       private secondAccumulator = 0;
       private historyBuffer: GameTelemetry['history'] = [];
       private activeGenre = configRef.current.genre;
@@ -128,10 +145,14 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         this.coinsCollected = 0;
         this.enemiesDefeated = 0;
         this.historyBuffer = [];
+        this.snakeTickAccum = 0;
+        this.roadScrollOffset = 0;
+        this.stunCooldownUntil = 0;
 
         this.cameras.main.setBackgroundColor(cfg.assets.backgroundColor || '#060a17');
 
         this.bgGraphics = this.add.graphics();
+        this.snakeGraphics = this.add.graphics().setDepth(15);
         this.bgStars = Array.from({ length: 65 }, () => ({
           x: Phaser.Math.Between(0, LOGICAL_W),
           y: Phaser.Math.Between(0, LOGICAL_H),
@@ -152,14 +173,14 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
         if (this.input.keyboard) {
           this.cursors = this.input.keyboard.createCursorKeys();
-          this.wasd = this.input.keyboard.addKeys('W,A,S,D,SPACE,SHIFT') as Record<
-            'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT',
+          this.wasd = this.input.keyboard.addKeys('W,A,S,D,SPACE,SHIFT,E') as Record<
+            'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT' | 'E',
             Phaser.Input.Keyboard.Key
           >;
         }
 
-        // Pointer drag / tap support for mobile & mouse convenience
-        this.input.on('pointerdown', () => {
+        // Pointer convenience fallback
+        this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           if (playStateRef.current !== 'PLAYING') return;
           if (
             (this.activeGenre === 'platformer' || this.activeGenre === 'endless-runner') &&
@@ -169,14 +190,33 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             this.player.setVelocityY(this.activeGenre === 'endless-runner' ? -470 : -440);
             this.jumpsUsed += 1;
             soundFx.playJump();
+          } else if (this.activeGenre === 'snake') {
+            const head = this.snakeBody[0];
+            if (!head) return;
+            const hx = head.x * SNAKE_CELL + SNAKE_CELL / 2;
+            const hy = head.y * SNAKE_CELL + SNAKE_CELL / 2;
+            const dx = pointer.x - hx;
+            const dy = pointer.y - hy;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              this.enqueueSnakeDir(dx >= 0 ? { x: 1, y: 0 } : { x: -1, y: 0 });
+            } else {
+              this.enqueueSnakeDir(dy >= 0 ? { x: 0, y: 1 } : { x: 0, y: -1 });
+            }
           }
         });
 
         this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
           if (playStateRef.current !== 'PLAYING' || !pointer.isDown) return;
-          if (this.activeGenre === 'space-shooter' || this.activeGenre === 'treasure-collector') {
+          if (
+            this.activeGenre === 'space-shooter' ||
+            this.activeGenre === 'adventure' ||
+            this.activeGenre === 'treasure-collector'
+          ) {
             this.player.x = Phaser.Math.Clamp(pointer.x, 28, LOGICAL_W - 28);
             this.player.y = Phaser.Math.Clamp(pointer.y, 28, LOGICAL_H - 28);
+          } else if (this.activeGenre === 'racing') {
+            this.player.x = Phaser.Math.Clamp(pointer.x, 206, 594);
+            this.player.y = Phaser.Math.Clamp(pointer.y, 80, LOGICAL_H - 48);
           }
         });
 
@@ -199,6 +239,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         this.collectibles.clear(true, true);
         this.lasers.clear(true, true);
         this.platforms.clear(true, true);
+        this.snakeGraphics.clear();
 
         if (this.player) {
           this.player.destroy();
@@ -247,8 +288,21 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           this.player.setCollideWorldBounds(true);
           this.player.setDepth(10);
           this.physics.add.collider(this.player, this.platforms);
+        } else if (this.activeGenre === 'snake') {
+          this.physics.world.gravity.y = 0;
+          this.player = this.physics.add.sprite(400, 240, 'gf-player');
+          this.player.setVisible(false);
+          this.resetSnakeRound();
+          this.spawnSnakeOrb();
+          this.drawSnakeScene();
+          return;
+        } else if (this.activeGenre === 'racing') {
+          this.physics.world.gravity.y = 0;
+          this.player = this.physics.add.sprite(345, LOGICAL_H - 80, 'gf-player');
+          this.player.setCollideWorldBounds(true);
+          this.player.setDepth(10);
         } else {
-          // treasure-collector
+          // adventure / treasure-collector
           this.physics.world.gravity.y = 0;
           this.buildVaultArena();
           this.player = this.physics.add.sprite(LOGICAL_W / 2, LOGICAL_H / 2, 'gf-player');
@@ -274,6 +328,17 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             this.showFloatingBanner(`Level ${this.level} (+120 pts)`);
             this.buildPlatformerLevel(this.level);
             this.player.setPosition(70, LOGICAL_H - 95);
+          } else if (
+            (this.activeGenre === 'adventure' || this.activeGenre === 'treasure-collector') &&
+            this.collectibles.countActive(true) === 0
+          ) {
+            this.level += 1;
+            this.score += 120;
+            soundFx.playLevelUp();
+            this.showFloatingBanner(`Chamber ${this.level} (+120 pts)`);
+            for (let i = 0; i < 6; i++) {
+              this.spawnVaultCollectible();
+            }
           }
         });
 
@@ -293,14 +358,159 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             soundFx.playEnemyDown();
             return;
           }
+          const stunnedUntil = Number(enemy.getData('stunnedUntil') || 0);
+          if (stunnedUntil > this.time.now) {
+            return;
+          }
           this.handlePlayerHit(enemy);
         });
 
-        if (this.activeGenre !== 'treasure-collector') {
+        if (this.activeGenre !== 'adventure' && this.activeGenre !== 'treasure-collector') {
           this.physics.add.overlap(this.player, this.obstacles, (_p, obsObj) => {
             this.handlePlayerHit(obsObj as Phaser.Physics.Arcade.Sprite);
           });
         }
+      }
+
+      private resetSnakeRound() {
+        const cx = Math.floor(SNAKE_COLS / 2);
+        const cy = Math.floor(SNAKE_ROWS / 2);
+        this.snakeBody = [
+          { x: cx, y: cy },
+          { x: cx - 1, y: cy },
+          { x: cx - 2, y: cy },
+        ];
+        this.snakeDir = { x: 1, y: 0 };
+        this.snakeQueue = [];
+      }
+
+      private enqueueSnakeDir(next: { x: number; y: number }) {
+        const last = this.snakeQueue[this.snakeQueue.length - 1] || this.snakeDir;
+        if (last.x + next.x === 0 && last.y + next.y === 0) return;
+        if (last.x === next.x && last.y === next.y) return;
+        if (this.snakeQueue.length < 3) {
+          this.snakeQueue.push(next);
+        }
+      }
+
+      private spawnSnakeOrb() {
+        let attempts = 0;
+        while (attempts < 120) {
+          attempts++;
+          const x = Phaser.Math.Between(1, SNAKE_COLS - 2);
+          const y = Phaser.Math.Between(1, SNAKE_ROWS - 2);
+          const onBody = this.snakeBody.some((seg) => seg.x === x && seg.y === y);
+          if (!onBody) {
+            this.snakeOrb = { x, y, bonus: this.coinsCollected > 0 && this.coinsCollected % 5 === 0 };
+            return;
+          }
+        }
+        this.snakeOrb = { x: 5, y: 5, bonus: false };
+      }
+
+      private drawSnakeScene() {
+        const cfg = configRef.current;
+        const g = this.snakeGraphics;
+        g.clear();
+
+        const playerCol = Phaser.Display.Color.HexStringToColor(cfg.assets.playerColor).color;
+        const accentCol = Phaser.Display.Color.HexStringToColor(cfg.assets.accentColor).color;
+        const orbCol = Phaser.Display.Color.HexStringToColor(
+          this.snakeOrb.bonus ? '#fbbf24' : cfg.assets.collectibleColor
+        ).color;
+
+        // Arena border
+        g.lineStyle(2, accentCol, 0.55);
+        g.strokeRect(2, 2, SNAKE_COLS * SNAKE_CELL - 4, SNAKE_ROWS * SNAKE_CELL);
+
+        // Energy Orb
+        const ox = this.snakeOrb.x * SNAKE_CELL + SNAKE_CELL / 2;
+        const oy = 2 + this.snakeOrb.y * SNAKE_CELL + SNAKE_CELL / 2;
+        g.fillStyle(orbCol, 0.25);
+        g.fillCircle(ox, oy, this.snakeOrb.bonus ? 13 : 11);
+        g.fillStyle(orbCol, 1);
+        g.fillCircle(ox, oy, this.snakeOrb.bonus ? 8.5 : 7);
+        g.fillStyle(0xffffff, 0.85);
+        g.fillCircle(ox - 2, oy - 2, 2);
+
+        // Snake segments
+        this.snakeBody.forEach((seg, idx) => {
+          const px = seg.x * SNAKE_CELL + 2;
+          const py = 2 + seg.y * SNAKE_CELL + 2;
+          const size = SNAKE_CELL - 4;
+          const isHead = idx === 0;
+          g.fillStyle(isHead ? playerCol : accentCol, isHead ? 1 : Math.max(0.45, 0.92 - idx * 0.02));
+          g.fillRoundedRect(px, py, size, size, isHead ? 6 : 4);
+          if (isHead) {
+            g.lineStyle(1.5, 0xffffff, 0.7);
+            g.strokeRoundedRect(px, py, size, size, 6);
+            // Direction eyes
+            const ex1 = px + size / 2 + this.snakeDir.x * 4 - this.snakeDir.y * 4;
+            const ey1 = py + size / 2 + this.snakeDir.y * 4 + this.snakeDir.x * 4;
+            const ex2 = px + size / 2 + this.snakeDir.x * 4 + this.snakeDir.y * 4;
+            const ey2 = py + size / 2 + this.snakeDir.y * 4 - this.snakeDir.x * 4;
+            g.fillStyle(0x060913, 1);
+            g.fillCircle(ex1, ey1, 2.2);
+            g.fillCircle(ex2, ey2, 2.2);
+          }
+        });
+      }
+
+      private stepSnakeTick() {
+        if (this.snakeQueue.length > 0) {
+          this.snakeDir = this.snakeQueue.shift()!;
+        }
+        const head = this.snakeBody[0];
+        const next = { x: head.x + this.snakeDir.x, y: head.y + this.snakeDir.y };
+
+        const hitWall =
+          next.x < 0 || next.x >= SNAKE_COLS || next.y < 0 || next.y >= SNAKE_ROWS;
+        const hitSelf = this.snakeBody.some((seg) => seg.x === next.x && seg.y === next.y);
+
+        if (hitWall || hitSelf) {
+          this.health = Math.max(0, this.health - 1);
+          soundFx.playDamage();
+          this.cameras.main.shake(140, 0.012);
+          this.spawnBurst(
+            head.x * SNAKE_CELL + SNAKE_CELL / 2,
+            head.y * SNAKE_CELL + SNAKE_CELL / 2,
+            '#f43f5e'
+          );
+          if (this.health <= 0) {
+            this.triggerGameOver();
+            return;
+          }
+          this.resetSnakeRound();
+          this.drawSnakeScene();
+          return;
+        }
+
+        this.snakeBody.unshift(next);
+        this.player.setPosition(
+          next.x * SNAKE_CELL + SNAKE_CELL / 2,
+          next.y * SNAKE_CELL + SNAKE_CELL / 2
+        );
+
+        if (next.x === this.snakeOrb.x && next.y === this.snakeOrb.y) {
+          const basePts = configRef.current.rules.pointsPerCollectible || 30;
+          const pts = this.snakeOrb.bonus ? basePts * 2 : basePts;
+          this.score += pts;
+          this.coinsCollected += 1;
+          if (this.snakeBody.length % 5 === 0) {
+            this.level += 1;
+          }
+          soundFx.playCoin();
+          this.spawnBurst(
+            next.x * SNAKE_CELL + SNAKE_CELL / 2,
+            next.y * SNAKE_CELL + SNAKE_CELL / 2,
+            configRef.current.assets.collectibleColor
+          );
+          this.spawnSnakeOrb();
+        } else {
+          this.snakeBody.pop();
+        }
+
+        this.drawSnakeScene();
       }
 
       private createStaticBar(x: number, y: number, w: number, h: number, hexColor: string) {
@@ -325,7 +535,6 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         this.collectibles.clear(true, true);
 
         const accent = configRef.current.assets.accentColor;
-        // Ground
         this.createStaticBar(LOGICAL_W / 2, LOGICAL_H - 16, LOGICAL_W, 32, accent);
 
         const layouts = [
@@ -346,20 +555,18 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         const chosen = layouts[(lvl - 1) % layouts.length];
         chosen.forEach((p) => this.createStaticBar(p.x, p.y, p.w, 20, accent));
 
-        // Spawn collectible shards above platforms
         chosen.forEach((p) => {
           const gem = this.collectibles.create(p.x, p.y - 34, 'gf-collectible') as Phaser.Physics.Arcade.Sprite;
           gem.setImmovable(true);
           (gem.body as Phaser.Physics.Arcade.Body).allowGravity = false;
         });
-        // Ground coins
+
         [300, 520, 720].forEach((gx) => {
           const gem = this.collectibles.create(gx, LOGICAL_H - 56, 'gf-collectible') as Phaser.Physics.Arcade.Sprite;
           gem.setImmovable(true);
           (gem.body as Phaser.Physics.Arcade.Body).allowGravity = false;
         });
 
-        // Spikes
         [260, 500].forEach((sx) => {
           const spike = this.obstacles.create(sx, LOGICAL_H - 46, 'gf-obstacle') as Phaser.Physics.Arcade.Sprite;
           spike.setScale(0.75);
@@ -367,7 +574,6 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           (spike.body as Phaser.Physics.Arcade.Body).allowGravity = false;
         });
 
-        // Patrol sentinels
         const enemyCount = Math.min(4, 1 + lvl);
         for (let i = 0; i < enemyCount; i++) {
           const ex = 220 + i * 170;
@@ -393,11 +599,9 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           pillar.setScale(1.1);
         });
 
-        // Initial relics
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 6; i++) {
           this.spawnVaultCollectible();
         }
-        // Guardian orbs
         const orbCount = Math.min(6, 2 + Math.floor(configRef.current.parameters.difficulty / 2));
         for (let i = 0; i < orbCount; i++) {
           const enemy = this.enemies.create(
@@ -423,7 +627,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         if (now < this.invulnUntil) return;
         this.invulnUntil = now + 900;
 
-        if (hazard && this.activeGenre === 'space-shooter') {
+        if (hazard && (this.activeGenre === 'space-shooter' || this.activeGenre === 'racing')) {
           hazard.destroy();
         }
         this.health = Math.max(0, this.health - 1);
@@ -498,7 +702,6 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
       update(time: number, delta: number) {
         const cfg = configRef.current;
 
-        // Handle external restart signal
         if (restartTriggerRef.current > 0) {
           restartTriggerRef.current = 0;
           this.physics.resume();
@@ -506,7 +709,6 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           return;
         }
 
-        // Prevent Phaser from capturing keys when user is typing in prompt/inputs
         const activeTag = typeof document !== 'undefined' ? document.activeElement?.tagName : '';
         const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
         if (this.input.keyboard) {
@@ -549,7 +751,6 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           this.physics.resume();
         }
 
-        // Update live gravity & maxHealth scaling
         if (this.activeGenre === 'platformer' || this.activeGenre === 'endless-runner') {
           this.physics.world.gravity.y = cfg.parameters.gravity;
         }
@@ -573,7 +774,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           }
         }
 
-        this.updatePlayerMovement(time);
+        this.updatePlayerMovement(time, delta);
         this.updateGenreSpawners(time);
         this.cleanupOffscreen();
 
@@ -591,6 +792,37 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
         const dt = delta / 1000;
         const moveFactor = playStateRef.current === 'PLAYING' ? 1 : 0.25;
+
+        if (this.activeGenre === 'racing') {
+          const roadLeft = 180;
+          const roadWidth = 440;
+          g.fillStyle(0x0b1224, 1);
+          g.fillRect(roadLeft, 0, roadWidth, LOGICAL_H);
+          g.lineStyle(4, accent, 0.85);
+          g.lineBetween(roadLeft, 0, roadLeft, LOGICAL_H);
+          g.lineBetween(roadLeft + roadWidth, 0, roadLeft + roadWidth, LOGICAL_H);
+
+          this.roadScrollOffset = (this.roadScrollOffset + dt * (cfg.parameters.enemySpeed * 1.45) * moveFactor) % 56;
+          g.lineStyle(3, 0xe2e8f0, 0.35);
+          [290, 400, 510].forEach((lx) => {
+            for (let y = -56 + this.roadScrollOffset; y < LOGICAL_H + 56; y += 56) {
+              g.lineBetween(lx, y, lx, y + 28);
+            }
+          });
+          return;
+        }
+
+        if (this.activeGenre === 'snake') {
+          g.lineStyle(1, accent, 0.09);
+          for (let x = 0; x <= SNAKE_COLS * SNAKE_CELL; x += SNAKE_CELL) {
+            g.lineBetween(x, 2, x, 2 + SNAKE_ROWS * SNAKE_CELL);
+          }
+          for (let y = 2; y <= 2 + SNAKE_ROWS * SNAKE_CELL; y += SNAKE_CELL) {
+            g.lineBetween(0, y, SNAKE_COLS * SNAKE_CELL, y);
+          }
+          return;
+        }
+
         const bgStyle = cfg.assets.backgroundStyle;
 
         if (bgStyle === 'grid-horizon' || (this.activeGenre === 'endless-runner' && bgStyle === 'starfield')) {
@@ -650,7 +882,32 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         }
       }
 
-      private updatePlayerMovement(time: number) {
+      private updatePlayerMovement(time: number, delta: number) {
+        if (this.activeGenre === 'snake') {
+          if (Phaser.Input.Keyboard.JustDown(this.cursors.left) || Phaser.Input.Keyboard.JustDown(this.wasd.A)) {
+            this.enqueueSnakeDir({ x: -1, y: 0 });
+          } else if (Phaser.Input.Keyboard.JustDown(this.cursors.right) || Phaser.Input.Keyboard.JustDown(this.wasd.D)) {
+            this.enqueueSnakeDir({ x: 1, y: 0 });
+          } else if (Phaser.Input.Keyboard.JustDown(this.cursors.up) || Phaser.Input.Keyboard.JustDown(this.wasd.W)) {
+            this.enqueueSnakeDir({ x: 0, y: -1 });
+          } else if (Phaser.Input.Keyboard.JustDown(this.cursors.down) || Phaser.Input.Keyboard.JustDown(this.wasd.S)) {
+            this.enqueueSnakeDir({ x: 0, y: 1 });
+          }
+
+          const stepMs = Math.max(
+            62,
+            190 - (configRef.current.parameters.playerSpeed - 120) * 0.32 - configRef.current.parameters.difficulty * 3
+          );
+          this.snakeTickAccum += delta;
+          while (this.snakeTickAccum >= stepMs) {
+            this.snakeTickAccum -= stepMs;
+            if (playStateRef.current === 'PLAYING') {
+              this.stepSnakeTick();
+            }
+          }
+          return;
+        }
+
         if (!this.player?.body) return;
         const speed = configRef.current.parameters.playerSpeed;
         const left = this.cursors?.left.isDown || this.wasd?.A.isDown;
@@ -659,6 +916,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         const down = this.cursors?.down.isDown || this.wasd?.S.isDown;
         const space = this.cursors?.space.isDown || this.wasd?.SPACE.isDown;
         const shift = this.wasd?.SHIFT.isDown;
+        const stunKey = this.wasd?.E.isDown || space;
 
         if (this.activeGenre === 'space-shooter') {
           let vx = 0;
@@ -678,6 +936,17 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
               soundFx.playShoot();
             }
           }
+        } else if (this.activeGenre === 'racing') {
+          let vx = 0;
+          let vy = 0;
+          if (left) vx -= speed * 1.05;
+          if (right) vx += speed * 1.05;
+          if (up) vy -= speed * 0.72;
+          if (down) vy += speed * 0.72;
+          this.player.setVelocity(vx, vy);
+          this.player.x = Phaser.Math.Clamp(this.player.x, 206, 594);
+          this.player.y = Phaser.Math.Clamp(this.player.y, 70, LOGICAL_H - 44);
+          this.player.setRotation(vx * 0.0007);
         } else if (this.activeGenre === 'platformer') {
           let vx = 0;
           if (left) vx -= speed;
@@ -715,7 +984,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             this.player.setVelocityY(520);
           }
         } else {
-          // treasure-collector
+          // adventure / treasure-collector
           const dashMult = shift && time > this.dashCooldownUntil ? 1.85 : 1;
           if (dashMult > 1) {
             this.dashCooldownUntil = time + 1200;
@@ -727,6 +996,31 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           if (up) vy -= speed * dashMult;
           if (down) vy += speed * dashMult;
           this.player.setVelocity(vx, vy);
+
+          if (stunKey && time > this.stunCooldownUntil) {
+            this.stunCooldownUntil = time + 2200;
+            soundFx.playShoot();
+            const ring = this.add.circle(this.player.x, this.player.y, 18, 0x22d3ee, 0.25);
+            ring.setStrokeStyle(3, 0x22d3ee, 0.9);
+            this.tweens.add({
+              targets: ring,
+              scale: 9.5,
+              alpha: 0,
+              duration: 360,
+              onComplete: () => ring.destroy(),
+            });
+
+            this.enemies.getChildren().forEach((obj) => {
+              const enemy = obj as Phaser.Physics.Arcade.Sprite;
+              const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
+              if (dist <= 185) {
+                enemy.setData('stunnedUntil', time + 2500);
+                enemy.setTint(0x38bdf8);
+                this.score += configRef.current.rules.pointsPerEnemy || 25;
+                this.enemiesDefeated += 1;
+              }
+            });
+          }
         }
       }
 
@@ -772,6 +1066,33 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             ) as Phaser.Physics.Arcade.Sprite;
             coin.setVelocityY(125);
           }
+        } else if (this.activeGenre === 'racing') {
+          const lanes = [235, 345, 455, 565];
+          const carInterval = 1150 * spawnFactor;
+          const coneInterval = 1900 * spawnFactor;
+          const coinInterval = 1350;
+
+          if (time - this.lastEnemySpawnAt > carInterval) {
+            this.lastEnemySpawnAt = time;
+            const laneX = lanes[Phaser.Math.Between(0, lanes.length - 1)];
+            const rival = this.enemies.create(laneX, -32, 'gf-enemy') as Phaser.Physics.Arcade.Sprite;
+            rival.setVelocityY(params.enemySpeed * Phaser.Math.FloatBetween(0.95, 1.3));
+          }
+
+          if (time - this.lastObstacleSpawnAt > coneInterval) {
+            this.lastObstacleSpawnAt = time;
+            const laneX = lanes[Phaser.Math.Between(0, lanes.length - 1)];
+            const cone = this.obstacles.create(laneX, -28, 'gf-obstacle') as Phaser.Physics.Arcade.Sprite;
+            cone.setScale(0.75);
+            cone.setVelocityY(params.enemySpeed * 1.15);
+          }
+
+          if (time - this.lastCoinSpawnAt > coinInterval) {
+            this.lastCoinSpawnAt = time;
+            const laneX = lanes[Phaser.Math.Between(0, lanes.length - 1)];
+            const coin = this.collectibles.create(laneX, -24, 'gf-collectible') as Phaser.Physics.Arcade.Sprite;
+            coin.setVelocityY(params.enemySpeed * 1.1);
+          }
         } else if (this.activeGenre === 'endless-runner') {
           const obsInterval = 1500 * spawnFactor;
           const coinInterval = 1200;
@@ -809,36 +1130,46 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             (coin.body as Phaser.Physics.Arcade.Body).allowGravity = false;
             coin.setVelocityX(-scrollSpd * 0.9);
           }
-        } else if (this.activeGenre === 'treasure-collector') {
+        } else if (this.activeGenre === 'adventure' || this.activeGenre === 'treasure-collector') {
           if (this.collectibles.countActive(true) < 5 && time - this.lastCoinSpawnAt > 750) {
             this.lastCoinSpawnAt = time;
             this.spawnVaultCollectible();
           }
-          // Sync guardian orb velocity with live enemySpeed slider
           this.enemies.getChildren().forEach((obj) => {
             const sprite = obj as Phaser.Physics.Arcade.Sprite;
             const body = sprite.body as Phaser.Physics.Arcade.Body;
+            const stunnedUntil = Number(sprite.getData('stunnedUntil') || 0);
             if (body) {
-              const currentMag = Math.hypot(body.velocity.x, body.velocity.y) || 1;
-              const targetMag = params.enemySpeed;
-              body.velocity.x = (body.velocity.x / currentMag) * targetMag;
-              body.velocity.y = (body.velocity.y / currentMag) * targetMag;
+              if (stunnedUntil > time) {
+                body.velocity.x *= 0.9;
+                body.velocity.y *= 0.9;
+              } else {
+                sprite.clearTint();
+                const currentMag = Math.hypot(body.velocity.x, body.velocity.y) || 1;
+                const targetMag = params.enemySpeed;
+                body.velocity.x = (body.velocity.x / currentMag) * targetMag;
+                body.velocity.y = (body.velocity.y / currentMag) * targetMag;
+              }
             }
           });
         }
       }
 
       private cleanupOffscreen() {
-        const cleanGroup = (grp: Phaser.Physics.Arcade.Group) => {
+        const cleanGroup = (grp: Phaser.Physics.Arcade.Group, isEnemy = false) => {
           grp.getChildren().forEach((obj) => {
             const s = obj as Phaser.Physics.Arcade.Sprite;
             if (s.y > LOGICAL_H + 60 || s.y < -80 || s.x < -80 || s.x > LOGICAL_W + 80) {
+              if (isEnemy && this.activeGenre === 'racing' && s.y > LOGICAL_H + 40) {
+                this.score += configRef.current.rules.pointsPerEnemy || 15;
+                this.enemiesDefeated += 1;
+              }
               s.destroy();
             }
           });
         };
         cleanGroup(this.lasers);
-        cleanGroup(this.enemies);
+        cleanGroup(this.enemies, true);
         cleanGroup(this.obstacles);
         cleanGroup(this.collectibles);
       }
@@ -846,11 +1177,13 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
       private emitTelemetrySnapshot(force: boolean) {
         const fps = Math.round(this.game.loop.actualFps || 60);
         const objectCount =
-          1 +
-          this.enemies.countActive(true) +
-          this.obstacles.countActive(true) +
-          this.collectibles.countActive(true) +
-          this.lasers.countActive(true);
+          this.activeGenre === 'snake'
+            ? this.snakeBody.length + 1
+            : 1 +
+              this.enemies.countActive(true) +
+              this.obstacles.countActive(true) +
+              this.collectibles.countActive(true) +
+              this.lasers.countActive(true);
 
         if (!force || this.historyBuffer.length === 0) {
           this.historyBuffer = [
@@ -968,7 +1301,10 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             <span className="text-slate-400">TIME </span>
             <span className="text-amber-300 font-semibold text-sm">{hud.timeRemaining}s</span>
           </div>
-          {config.genre === 'platformer' && (
+          {(config.genre === 'platformer' ||
+            config.genre === 'snake' ||
+            config.genre === 'adventure' ||
+            config.genre === 'treasure-collector') && (
             <div>
               <span className="text-slate-400">LVL </span>
               <span className="text-violet-300 font-semibold text-sm">{hud.level}</span>
@@ -1054,15 +1390,24 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
         {/* Ready Overlay */}
         {playState === 'READY' && (
-          <div className="absolute inset-0 bg-[#060913]/75 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center">
+          <div className="absolute inset-0 bg-[#060913]/80 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center">
             <div className="max-w-md space-y-4">
               <div className="text-xs font-medium text-cyan-300 tracking-wide">
-                {config.artStyle} · {config.difficultyLabel.toUpperCase()} PRESET
+                COMMAND-BASED · {config.artStyle} · {config.difficultyLabel.toUpperCase()} PRESET
               </div>
               <h3 className="text-2xl font-bold text-white tracking-tight">{config.title}</h3>
               <p className="text-sm text-slate-300 leading-relaxed">{config.rules.objective}</p>
-              <div className="text-xs text-slate-400 bg-slate-900/80 border border-slate-800 rounded-lg px-3 py-2">
-                {config.rules.controlsHint}
+              <div className="text-left text-xs text-slate-300 bg-slate-900/90 border border-slate-800 rounded-lg px-3.5 py-2.5 space-y-1.5">
+                {(config.keyboardBindings ?? getKeyboardBindingsForGenre(config.genre) ?? []).map(
+                  (kb) => (
+                    <div key={kb.keys} className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-cyan-300 font-semibold shrink-0">
+                        {kb.keys}
+                      </span>
+                      <span className="text-slate-300 text-right">{kb.action}</span>
+                    </div>
+                  )
+                )}
               </div>
               <button
                 type="button"
@@ -1070,7 +1415,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold bg-gradient-to-r from-cyan-500 to-violet-600 text-white hover:from-cyan-400 hover:to-violet-500 transition-all cursor-pointer shadow-lg shadow-cyan-500/20"
               >
                 <Gamepad2 className="w-4 h-4" />
-                <span>Start Prototype</span>
+                <span>Start Game</span>
               </button>
             </div>
           </div>
@@ -1082,7 +1427,7 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             <div className="space-y-4">
               <h3 className="text-2xl font-bold text-white">Game Paused</h3>
               <p className="text-sm text-slate-300">
-                Adjust parameter sliders below and resume immediately.
+                Adjust parameters and resume immediately.
               </p>
               <div className="flex items-center justify-center gap-3">
                 <button

@@ -11,8 +11,19 @@ import {
   Upload,
   Plus,
 } from 'lucide-react';
-import type { GameConfig, GameGenre, NavSection, SavedProject } from '../types/game';
-import { getGenreLabel, validateAndNormalizeConfig } from '../data/presets';
+import type {
+  GameConfig,
+  GameGenre,
+  InteractionCategory,
+  NavSection,
+  SavedProject,
+} from '../types/game';
+import {
+  ALL_VALID_GENRES,
+  getGenreLabel,
+  getInteractionCategory,
+  validateAndNormalizeConfig,
+} from '../data/presets';
 import { exportConfigAsJson } from '../utils/storage';
 
 interface MyProjectsViewProps {
@@ -39,6 +50,7 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
   onNavigate,
 }) => {
   const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | InteractionCategory>('all');
   const [genreFilter, setGenreFilter] = useState<'all' | GameGenre>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -47,13 +59,19 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = projects.filter((p) => {
-    const matchesGenre = genreFilter === 'all' || p.config.genre === genreFilter;
+    const cat = getInteractionCategory(p.config.genre, p.config.interactionType);
+    const matchesCategory = categoryFilter === 'all' || cat === categoryFilter;
+    const matchesGenre =
+      genreFilter === 'all' ||
+      p.config.genre === genreFilter ||
+      (genreFilter === 'adventure' && p.config.genre === 'treasure-collector');
     const matchesQuery =
       !query.trim() ||
       p.name.toLowerCase().includes(query.toLowerCase()) ||
       p.config.title.toLowerCase().includes(query.toLowerCase()) ||
-      p.config.artStyle.toLowerCase().includes(query.toLowerCase());
-    return matchesGenre && matchesQuery;
+      p.config.artStyle.toLowerCase().includes(query.toLowerCase()) ||
+      getGenreLabel(p.config.genre).toLowerCase().includes(query.toLowerCase());
+    return matchesCategory && matchesGenre && matchesQuery;
   });
 
   const handleStartRename = (proj: SavedProject) => {
@@ -82,7 +100,8 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
           parsed.genre || 'space-shooter',
           parsed.artStyle || 'Neon Sci-Fi',
           parsed.difficultyLabel || 'medium',
-          parsed.parameters?.gameDuration || 60
+          parsed.parameters?.gameDuration || 60,
+          parsed.interactionType
         );
         onImportProject({ ...normalized, id: `game-${Date.now()}`, source: 'custom' });
       } catch {
@@ -98,6 +117,8 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
     setSavedNow(true);
     window.setTimeout(() => setSavedNow(false), 2000);
   };
+
+  const filterGenreList = ALL_VALID_GENRES.filter((g) => g !== 'treasure-collector');
 
   return (
     <div className="space-y-6">
@@ -144,7 +165,7 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
         </div>
       )}
 
-      {/* Search & Genre Filter */}
+      {/* Search & Category/Genre Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -157,29 +178,43 @@ export const MyProjectsView: React.FC<MyProjectsViewProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0B101E] border border-slate-800">
-          {(
-            [
-              { id: 'all', label: 'All' },
-              { id: 'space-shooter', label: 'Space Shooter' },
-              { id: 'platformer', label: 'Platformer' },
-              { id: 'endless-runner', label: 'Endless Runner' },
-              { id: 'treasure-collector', label: 'Treasure Collector' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setGenreFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                genreFilter === tab.id
-                  ? 'bg-violet-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0B101E] border border-slate-800">
+            {(
+              [
+                { id: 'all', label: 'All Categories' },
+                { id: 'command-based', label: 'Command-Based' },
+                { id: 'no-command', label: 'No-Command' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCategoryFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  categoryFilter === tab.id
+                    ? 'bg-violet-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            aria-label="Filter saved projects by genre"
+            value={genreFilter}
+            onChange={(e) => setGenreFilter(e.target.value as 'all' | GameGenre)}
+            className="rounded-lg border border-slate-800 bg-[#0B101E] px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
+          >
+            <option value="all">All Genres</option>
+            {filterGenreList.map((g) => (
+              <option key={g} value={g}>
+                {getGenreLabel(g)}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
