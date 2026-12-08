@@ -17,15 +17,26 @@ GameForge AI is an AI-powered 2D game creation studio and interactive game libra
 ## Technology Stack
 
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide React
-- **2D Game Engines**: Phaser 3 (Command-Based Arcade Physics) + Interactive HTML5 Canvas & Pointer Engines (No-Command Puzzles)
-- **AI Integration**: `@google/genai` SDK (`gemini-4-hydrogen`) executed securely through Express backend endpoints (`/api/*`)
+- **2D Game Engines**: Phaser (Command-Based Arcade Physics) + Interactive HTML5 Canvas & Pointer Engines (No-Command Puzzles)
+- **AI Integration**: `@google/genai` SDK (`gemini-4-hydrogen`) with exponential-backoff retry handling, served via Express (`server.ts`) locally and Vercel Serverless Functions (`/api/*`) in production
 - **Analytics**: Recharts
 - **Persistence**: Browser `localStorage`
 
 ## Project Structure
 
 ```text
-├── server.ts                       # Express + Vite server & Gemini API routes
+├── api/                            # Vercel serverless API functions
+│   ├── _utils.ts                   # Shared JSON body & response helpers
+│   ├── health.ts                   # GET /api/health
+│   ├── generate-game.ts            # POST /api/generate-game
+│   ├── balance-advice.ts           # POST /api/balance-advice
+│   └── generate-asset.ts           # POST /api/generate-asset
+├── lib/
+│   └── geminiHandlers.ts           # Shared Gemini SDK & retry logic (Express + Vercel)
+├── server.ts                       # Express + Vite server wired to shared handlers
+├── vercel.json                     # Vercel Vite build & SPA rewrite config
+├── vite.config.ts                  # Vite dev/build configuration
+├── .env.example                    # Environment variable template
 ├── index.html                      # Entry HTML & typography
 ├── metadata.json                   # Applet metadata & server capability
 ├── src/
@@ -80,18 +91,21 @@ GameForge AI is an AI-powered 2D game creation studio and interactive game libra
    npm start
    ```
 
-## Deploying to GitHub & Cloud Hosting
+## Deploying to Vercel
 
-1. Initialize and push to GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit: GameForge AI"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/gameforge-ai.git
-   git push -u origin main
-   ```
-2. Deploy to any Node.js hosting provider (Render, Railway, Cloud Run, or Fly.io):
-   - Set **Build Command**: `npm install && npm run build`
-   - Set **Start Command**: `npm start`
-   - Add `GEMINI_API_KEY` and `NODE_ENV=production` in the host's environment settings.
+1. Push your repository to GitHub (or import it directly in Vercel).
+2. Vercel automatically detects `vercel.json`:
+   - **Framework Preset**: `Vite`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+   - **Serverless API Routes**: `/api/health`, `/api/generate-game`, `/api/balance-advice`, and `/api/generate-asset` are deployed automatically from `api/*.ts`
+3. In your Vercel project's **Settings > Environment Variables**, add:
+   - `GEMINI_API_KEY` = your Gemini API key *(optional — if omitted or temporarily unavailable, the app automatically falls back to Demo Mode)*
+4. Redeploy so the environment variable takes effect.
+
+## Deploying to Node.js Cloud Hosting
+
+To deploy to a Node.js hosting provider (Render, Railway, Cloud Run, or Fly.io):
+- Set **Build Command**: `npm install && npm run build`
+- Set **Start Command**: `npm start`
+- Add `GEMINI_API_KEY` and `NODE_ENV=production` in the host's environment settings.
