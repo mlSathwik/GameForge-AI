@@ -139,7 +139,8 @@ export async function fetchAiBalanceAdvice(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ parameters, genre }),
     });
-    const data = await res.json();
+    const rawBody = await res.text();
+    const data = rawBody ? JSON.parse(rawBody) : {};
     if (!res.ok || !Array.isArray(data.suggestions) || data.suggestions.length === 0) {
       return {
         suggestions: analyzeLocalBalance(parameters, genre),
@@ -193,7 +194,8 @@ export async function generateCustomSvgAsset(params: {
         },
       }),
     });
-    const data = await res.json();
+    const rawBody = await res.text();
+    const data = rawBody ? JSON.parse(rawBody) : {};
     if (res.ok && data.svgMarkup) {
       return {
         assetName: data.assetName,
