@@ -62,7 +62,13 @@ export async function generateGameConfig(params: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, genre, artStyle, difficulty, duration, interactionType }),
     });
-    const data = await res.json();
+    const rawBody = await res.text();
+    let data: { config?: Partial<GameConfig>; error?: string; generationTimeMs?: number } = {};
+    try {
+      data = rawBody ? JSON.parse(rawBody) : {};
+    } catch {
+      data = { error: `HTTP ${res.status}` };
+    }
     if (!res.ok || !data.config) {
       const demoConfig = buildDemoConfigFromPrompt(
         prompt,
@@ -77,7 +83,7 @@ export async function generateGameConfig(params: {
         usedDemo: true,
         note: data?.error
           ? `Gemini API unavailable (${data.error}). Loaded labeled Demo Mode configuration.`
-          : 'Gemini API unavailable. Loaded labeled Demo Mode configuration.',
+          : `Gemini API unavailable (HTTP ${res.status}). Loaded labeled Demo Mode configuration.`,
       };
     }
 

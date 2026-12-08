@@ -173,14 +173,25 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
         if (this.input.keyboard) {
           this.cursors = this.input.keyboard.createCursorKeys();
-          this.wasd = this.input.keyboard.addKeys('W,A,S,D,SPACE,SHIFT,E') as Record<
+          this.wasd = this.input.keyboard.addKeys('W,A,S,D,SPACE,SHIFT,E', false) as Record<
             'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT' | 'E',
             Phaser.Input.Keyboard.Key
           >;
+          // Do not globally capture/preventDefault on W,A,S,D,Space,E,Shift,Arrows
+          // so users can freely type in the prompt textarea and other form inputs.
+          this.input.keyboard.clearCaptures();
+          this.input.keyboard.disableGlobalCapture();
         }
 
         // Pointer convenience fallback
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+          if (
+            typeof document !== 'undefined' &&
+            document.activeElement instanceof HTMLElement &&
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
+          ) {
+            document.activeElement.blur();
+          }
           if (playStateRef.current !== 'PLAYING') return;
           if (
             (this.activeGenre === 'platformer' || this.activeGenre === 'endless-runner') &&
@@ -709,10 +720,19 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           return;
         }
 
-        const activeTag = typeof document !== 'undefined' ? document.activeElement?.tagName : '';
-        const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        const activeTag = activeEl?.tagName ?? '';
+        const isTyping =
+          activeTag === 'INPUT' ||
+          activeTag === 'TEXTAREA' ||
+          activeTag === 'SELECT' ||
+          (activeEl instanceof HTMLElement && activeEl.isContentEditable);
         if (this.input.keyboard) {
-          this.input.keyboard.enabled = playStateRef.current === 'PLAYING' && !isTyping;
+          const allowKeyboard = playStateRef.current === 'PLAYING' && !isTyping;
+          if (!allowKeyboard && this.input.keyboard.enabled) {
+            this.input.keyboard.resetKeys();
+          }
+          this.input.keyboard.enabled = allowKeyboard;
         }
 
         this.drawAnimatedBackdrop(delta);
@@ -1242,7 +1262,21 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
     gameRef.current = game;
 
+    const isEditable = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
+
+    const preventGameScroll = (e: KeyboardEvent) => {
+      if (playStateRef.current !== 'PLAYING') return;
+      if (isEditable(e.target) || isEditable(document.activeElement)) return;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', preventGameScroll);
+
     return () => {
+      window.removeEventListener('keydown', preventGameScroll);
       game.destroy(true);
       gameRef.current = null;
     };

@@ -25,6 +25,35 @@ function getGeminiClient() {
   });
 }
 
+function extractGeminiErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : 'Gemini request failed';
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message) return String(parsed.error.message);
+  } catch {
+    // Raw message is already plain text
+  }
+  return raw;
+}
+
+async function withGeminiRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient = /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(msg);
+      if (!isTransient || attempt === maxAttempts) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600 * Math.pow(2, attempt - 1)));
+    }
+  }
+  throw lastError;
+}
+
 function sanitizeSvg(svg: string): string | null {
   const trimmed = svg.trim();
   const match = trimmed.match(/<svg[\s\S]*?<\/svg>/i);
@@ -78,7 +107,8 @@ async function startServer() {
       : 'This is a Command-Based keyboard-controlled game. Mention the relevant keyboard controls clearly in rules.controlsHint.';
 
     try {
-      const response = await ai.models.generateContent({
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
         model: MODEL_NAME,
         contents: `Design a complete playable 2D game prototype configuration based on this user description:
 Prompt: "${String(prompt).slice(0, 600)}"
@@ -198,8 +228,9 @@ Choose thematic entity names, vivid hex colors matching the art style, clear pla
               'balanceNotes',
             ],
           },
-        },
-      });
+          },
+        })
+      );
 
       const rawText = (response.text ?? '{}').trim();
       const parsed = JSON.parse(rawText);
@@ -215,7 +246,7 @@ Choose thematic entity names, vivid hex colors matching the art style, clear pla
         source: 'gemini',
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gemini request failed';
+      const message = extractGeminiErrorMessage(err);
       res.status(502).json({
         error: message,
         code: 'GEMINI_ERROR',
@@ -236,7 +267,8 @@ Choose thematic entity names, vivid hex colors matching the art style, clear pla
     }
 
     try {
-      const response = await ai.models.generateContent({
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
         model: MODEL_NAME,
         contents: `Evaluate these live 2D ${genre} game parameters and return 3 concise, actionable gameplay balance suggestions:
 ${JSON.stringify(parameters)}`,
@@ -266,8 +298,9 @@ ${JSON.stringify(parameters)}`,
             },
             required: ['suggestions'],
           },
-        },
-      });
+          },
+        })
+      );
 
       const data = JSON.parse((response.text ?? '{"suggestions":[]}').trim());
       res.json({
@@ -275,7 +308,7 @@ ${JSON.stringify(parameters)}`,
         source: 'gemini',
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Balance advice failed';
+      const message = extractGeminiErrorMessage(err);
       res.status(502).json({ error: message, fallbackAvailable: true });
     }
   });
@@ -298,7 +331,8 @@ ${JSON.stringify(parameters)}`,
     }
 
     try {
-      const response = await ai.models.generateContent({
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
         model: MODEL_NAME,
         contents: `Create a clean, crisp 64x64 SVG game sprite for a 2D game entity.
 Entity role: ${target}
@@ -326,8 +360,9 @@ Requirements for svgMarkup:
             },
             required: ['assetName', 'designNotes', 'svgMarkup'],
           },
-        },
-      });
+          },
+        })
+      );
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       const cleanSvg = sanitizeSvg(String(parsed.svgMarkup || ''));
@@ -343,7 +378,7 @@ Requirements for svgMarkup:
         source: 'gemini',
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Asset generation failed';
+      const message = extractGeminiErrorMessage(err);
       res.status(502).json({ error: message, fallbackAvailable: true });
     }
   });
