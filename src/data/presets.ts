@@ -3,6 +3,7 @@ import type {
   ArtStyle,
   AssetCustomization,
   BalanceSuggestion,
+  ControlBindings,
   DifficultyLevel,
   FeaturedTemplate,
   GameConfig,
@@ -279,6 +280,306 @@ export function getKeyboardBindingsForGenre(genre: GameGenre): KeyboardBinding[]
     default:
       return undefined;
   }
+}
+
+export function normalizeKeyToken(raw: unknown, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '_');
+  if (!cleaned) return fallback;
+  if (['UP', 'ARROWUP', 'ARROW_UP', 'UP_ARROW'].includes(cleaned)) return 'UP';
+  if (['DOWN', 'ARROWDOWN', 'ARROW_DOWN', 'DOWN_ARROW'].includes(cleaned)) return 'DOWN';
+  if (['LEFT', 'ARROWLEFT', 'ARROW_LEFT', 'LEFT_ARROW'].includes(cleaned)) return 'LEFT';
+  if (['RIGHT', 'ARROWRIGHT', 'ARROW_RIGHT', 'RIGHT_ARROW'].includes(cleaned)) return 'RIGHT';
+  if (['SPACE', 'SPACEBAR', 'SPACE_BAR', '_'].includes(cleaned)) return 'SPACE';
+  if (['ENTER', 'RETURN'].includes(cleaned)) return 'ENTER';
+  if (['SHIFT', 'SHIFTLEFT', 'SHIFTRIGHT'].includes(cleaned)) return 'SHIFT';
+  if (['TAB'].includes(cleaned)) return 'TAB';
+  if (
+    ['MOUSE', 'MOUSE_LEFT', 'MOUSE_CLICK', 'CLICK', 'LEFT_CLICK', 'LMB', 'POINTER'].includes(cleaned)
+  ) {
+    return 'MOUSE_LEFT';
+  }
+  if (/^[A-Z0-9]$/.test(cleaned)) return cleaned;
+  return fallback;
+}
+
+export function formatKeyLabel(token: string): string {
+  switch (token) {
+    case 'MOUSE_LEFT':
+      return 'Mouse Click';
+    case 'SPACE':
+      return 'Spacebar';
+    case 'ENTER':
+      return 'Enter';
+    case 'SHIFT':
+      return 'Shift';
+    case 'UP':
+      return 'Up Arrow';
+    case 'DOWN':
+      return 'Down Arrow';
+    case 'LEFT':
+      return 'Left Arrow';
+    case 'RIGHT':
+      return 'Right Arrow';
+    default:
+      return token || 'Unassigned';
+  }
+}
+
+export function getDefaultControlsForGenre(genre: GameGenre): ControlBindings {
+  switch (genre) {
+    case 'space-shooter':
+      return {
+        moveUp: 'W',
+        moveDown: 'S',
+        moveLeft: 'A',
+        moveRight: 'D',
+        jump: 'SPACE',
+        action: 'SPACE',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+    case 'platformer':
+      return {
+        moveUp: 'W',
+        moveDown: 'S',
+        moveLeft: 'A',
+        moveRight: 'D',
+        jump: 'SPACE',
+        action: 'E',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+    case 'endless-runner':
+      return {
+        moveUp: 'W',
+        moveDown: 'S',
+        moveLeft: 'A',
+        moveRight: 'D',
+        jump: 'SPACE',
+        action: 'SPACE',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+    case 'snake':
+      return {
+        moveUp: 'W',
+        moveDown: 'S',
+        moveLeft: 'A',
+        moveRight: 'D',
+        jump: 'SPACE',
+        action: 'SPACE',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+    case 'racing':
+      return {
+        moveUp: 'W',
+        moveDown: 'S',
+        moveLeft: 'A',
+        moveRight: 'D',
+        jump: 'SPACE',
+        action: 'SPACE',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+    case 'adventure':
+    case 'treasure-collector':
+      return {
+        moveUp: 'W',
+        moveDown: 'S',
+        moveLeft: 'A',
+        moveRight: 'D',
+        jump: 'SPACE',
+        action: 'E',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+    default:
+      return {
+        moveUp: 'UP',
+        moveDown: 'DOWN',
+        moveLeft: 'LEFT',
+        moveRight: 'RIGHT',
+        jump: 'SPACE',
+        action: 'MOUSE_LEFT',
+        dash: 'SHIFT',
+        start: 'ENTER',
+      };
+  }
+}
+
+export function buildBindingsFromControls(
+  genre: GameGenre,
+  controls: ControlBindings
+): KeyboardBinding[] {
+  const startLabel = formatKeyLabel(controls.start);
+  if (NO_COMMAND_GENRES.includes(genre)) {
+    return [
+      { keys: 'Mouse / Touch', action: 'Play directly with click, tap, or drag' },
+      { keys: startLabel, action: 'Start game when ready' },
+    ];
+  }
+
+  switch (genre) {
+    case 'space-shooter':
+      return [
+        {
+          keys: `${formatKeyLabel(controls.moveUp)} / ${formatKeyLabel(controls.moveDown)}`,
+          action: 'Move forward / backward',
+        },
+        {
+          keys: `${formatKeyLabel(controls.moveLeft)} / ${formatKeyLabel(controls.moveRight)}`,
+          action: 'Move left / right',
+        },
+        {
+          keys: formatKeyLabel(controls.action),
+          action: 'Shoot / fire cannons (or Auto-Fire toggle)',
+        },
+        { keys: startLabel, action: 'Start game' },
+      ];
+    case 'platformer':
+      return [
+        {
+          keys: `${formatKeyLabel(controls.moveLeft)} / ${formatKeyLabel(controls.moveRight)}`,
+          action: 'Move left / right across platforms',
+        },
+        {
+          keys: formatKeyLabel(controls.jump),
+          action: 'Jump & Double-Jump',
+        },
+        { keys: startLabel, action: 'Start game' },
+      ];
+    case 'endless-runner':
+      return [
+        { keys: formatKeyLabel(controls.jump), action: 'Jump & Double-Jump over barriers' },
+        { keys: formatKeyLabel(controls.moveDown), action: 'Fast-drop to track' },
+        { keys: startLabel, action: 'Start game' },
+      ];
+    case 'snake':
+      return [
+        {
+          keys: `${formatKeyLabel(controls.moveUp)} ${formatKeyLabel(controls.moveLeft)} ${formatKeyLabel(controls.moveDown)} ${formatKeyLabel(controls.moveRight)}`,
+          action: 'Steer Up / Left / Down / Right',
+        },
+        { keys: startLabel, action: 'Start game' },
+      ];
+    case 'racing':
+      return [
+        {
+          keys: `${formatKeyLabel(controls.moveLeft)} / ${formatKeyLabel(controls.moveRight)}`,
+          action: 'Steer left / right across lanes',
+        },
+        {
+          keys: `${formatKeyLabel(controls.moveUp)} / ${formatKeyLabel(controls.moveDown)}`,
+          action: 'Accelerate forward / brake backward',
+        },
+        { keys: startLabel, action: 'Start game' },
+      ];
+    default:
+      return [
+        {
+          keys: `${formatKeyLabel(controls.moveUp)} ${formatKeyLabel(controls.moveLeft)} ${formatKeyLabel(controls.moveDown)} ${formatKeyLabel(controls.moveRight)}`,
+          action: 'Move in 4 / 8 directions',
+        },
+        { keys: formatKeyLabel(controls.dash), action: 'Quick-dash burst' },
+        { keys: formatKeyLabel(controls.action), action: 'Shockwave stun pulse' },
+        { keys: startLabel, action: 'Start game' },
+      ];
+  }
+}
+
+export function formatControlsHint(genre: GameGenre, controls: ControlBindings): string {
+  if (NO_COMMAND_GENRES.includes(genre)) {
+    return `Click, tap, or drag directly on the board · Press ${formatKeyLabel(controls.start)} or click Start Game`;
+  }
+  const bindings = buildBindingsFromControls(genre, controls);
+  return bindings.map((b) => `${b.keys}: ${b.action}`).join(' · ');
+}
+
+export function parseCustomControlsFromPrompt(prompt: string): Partial<ControlBindings> {
+  const parsed: Partial<ControlBindings> = {};
+  const keyExpr =
+    '(mouse\\s*click|left\\s*click|click|spacebar|space|enter|return|shift|up\\s*arrow|down\\s*arrow|left\\s*arrow|right\\s*arrow|arrow\\s*up|arrow\\s*down|arrow\\s*left|arrow\\s*right|[a-z0-9])';
+
+  const assignPattern = (actionRegex: string, target: keyof ControlBindings) => {
+    const eqRegex = new RegExp(`\\b${keyExpr}\\s*(?:=|:|->|to|for)\\s*[^\\n.,;]*?(?:${actionRegex})`, 'i');
+    const revRegex = new RegExp(`(?:${actionRegex})[^\\n.,;]*?(?:with|using|via|=|:)\\s*${keyExpr}\\b`, 'i');
+    const m1 = prompt.match(eqRegex);
+    if (m1?.[1]) {
+      const tok = normalizeKeyToken(m1[1]);
+      if (tok) parsed[target] = tok;
+      return;
+    }
+    const m2 = prompt.match(revRegex);
+    if (m2?.[1]) {
+      const tok = normalizeKeyToken(m2[1]);
+      if (tok) parsed[target] = tok;
+    }
+  };
+
+  assignPattern('move\\s*forward|move\\s*up|\\bforward\\b|\\bup\\b|accelerate|throttle', 'moveUp');
+  assignPattern('move\\s*backward|move\\s*back|move\\s*down|\\bbackward\\b|\\bdown\\b|brake|crouch|drop', 'moveDown');
+  assignPattern('move\\s*left|\\bleft\\b|steer\\s*left', 'moveLeft');
+  assignPattern('move\\s*right|\\bright\\b|steer\\s*right', 'moveRight');
+  assignPattern('\\bjump\\b|double[-\\s]?jump|leap|hop', 'jump');
+  assignPattern('\\bshoot\\b|\\bfire\\b|laser|blast|attack|stun|pulse', 'action');
+  assignPattern('\\bdash\\b|boost|sprint', 'dash');
+  assignPattern('start\\s*game|\\bstart\\b|begin', 'start');
+
+  return parsed;
+}
+
+export function detectUnsupportedMechanics(prompt: string): string[] {
+  const lower = prompt.toLowerCase();
+  const notes: string[] = [];
+
+  if (/\b(3d|first[- ]person|fps|three\.js|unreal|unity|open[- ]world\s*3d)\b/i.test(lower)) {
+    notes.push('3D rendering is not supported — GameForge AI runs a 2D Phaser/HTML5 canvas engine and mapped your concept to 2D gameplay.');
+  }
+  if (/\b(multiplayer|online\s*pvp|co-?op\s*online|matchmaking|leaderboard\s*server|mmo)\b/i.test(lower)) {
+    notes.push('Real-time online multiplayer is not supported in this local prototype engine — generated as a single-player prototype.');
+  }
+  if (/\b(vr|virtual\s*reality|ar\s*camera|augmented\s*reality|webcam|voice\s*control|microphone)\b/i.test(lower)) {
+    notes.push('VR/AR, webcam, and voice input hardware are not supported — mapped to standard keyboard or pointer controls.');
+  }
+  if (/\b(blockchain|nft|crypto|real[- ]money|payment)\b/i.test(lower)) {
+    notes.push('Blockchain/NFT and real-money transactions are not supported in GameForge AI prototypes.');
+  }
+  return notes;
+}
+
+export function validatePromptDetails(prompt: string): {
+  valid: boolean;
+  clarificationMessage?: string;
+  missingDetails?: string[];
+  unsupportedNotes: string[];
+} {
+  const trimmed = prompt.trim();
+  const unsupportedNotes = detectUnsupportedMechanics(trimmed);
+  const words = trimmed
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+
+  const fillerOnly = /^(make|create|build|generate|new|a|an|the|my|game|please|test|hi|hello|something|cool|fun)$/i;
+  const meaningfulWords = words.filter((w) => !fillerOnly.test(w));
+
+  if (trimmed.length < 10 || meaningfulWords.length < 2) {
+    return {
+      valid: false,
+      clarificationMessage:
+        'Your prompt is too brief to design a complete game. Please describe at least the game style/mechanics, how the player moves or interacts, and your goal or enemies.',
+      missingDetails: [
+        'Game type or setting (e.g. space shooter, platformer, snake, match-3)',
+        'Movement & custom controls (e.g. W = Move forward, Space = Jump, Mouse click = Shoot)',
+        'Enemies, obstacles, win/lose conditions, and scoring',
+      ],
+      unsupportedNotes,
+    };
+  }
+
+  return { valid: true, unsupportedNotes };
 }
 
 export function defaultAssetsForStyle(artStyle: ArtStyle, genre: GameGenre): AssetCustomization {
@@ -1028,6 +1329,31 @@ export const FEATURED_TEMPLATES: FeaturedTemplate[] = [
   config: entry.config,
 }));
 
+export function normalizeGenreString(rawGenre: unknown, fallback: GameGenre): GameGenre {
+  if (typeof rawGenre !== 'string') return fallback;
+  const cleaned = rawGenre.trim().toLowerCase().replace(/\s+/g, '-');
+  if (ALL_VALID_GENRES.includes(cleaned as GameGenre)) {
+    return cleaned as GameGenre;
+  }
+  const aliasMap: Record<string, GameGenre> = {
+    '2d-platformer': 'platformer',
+    'platform': 'platformer',
+    'runner': 'endless-runner',
+    'snake-game': 'snake',
+    'racing-game': 'racing',
+    'adventure-game': 'adventure',
+    'match3': 'match-3',
+    'match-3-puzzle': 'match-3',
+    'idle': 'idle-clicker',
+    'clicker': 'idle-clicker',
+    'jigsaw': 'jigsaw-puzzle',
+    'memory': 'memory-match',
+    'color-sort': 'color-sorting',
+    'water-sort': 'color-sorting',
+  };
+  return aliasMap[cleaned] ?? fallback;
+}
+
 export function validateAndNormalizeConfig(
   raw: Partial<GameConfig>,
   fallbackPrompt: string,
@@ -1037,9 +1363,7 @@ export function validateAndNormalizeConfig(
   durationHint: number,
   interactionHint?: InteractionCategory
 ): GameConfig {
-  let genre: GameGenre = ALL_VALID_GENRES.includes(raw.genre as GameGenre)
-    ? (raw.genre as GameGenre)
-    : genreHint;
+  let genre: GameGenre = normalizeGenreString(raw.genre, genreHint);
 
   // Enforce interaction category consistency if caller specified one
   if (interactionHint === 'command-based' && NO_COMMAND_GENRES.includes(genre)) {
@@ -1090,8 +1414,15 @@ export function validateAndNormalizeConfig(
 
   const baseAssets = defaultAssetsForStyle(artStyle, genre);
   const rawAssets = (raw.assets ?? {}) as Partial<AssetCustomization>;
-  const hexOr = (val: unknown, fallback: string) =>
-    typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val) ? val : fallback;
+  const hexOr = (val: unknown, fallback: string) => {
+    if (typeof val !== 'string') return fallback;
+    const trimmed = val.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+    if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+      return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+    }
+    return fallback;
+  };
 
   const assets: AssetCustomization = {
     ...baseAssets,
@@ -1104,13 +1435,41 @@ export function validateAndNormalizeConfig(
     customSvg: {},
   };
 
+  const defaultControls = getDefaultControlsForGenre(genre);
+  const parsedFromPrompt = parseCustomControlsFromPrompt(fallbackPrompt);
+  const rawControls = (raw.controls ?? {}) as Partial<ControlBindings>;
+
+  const controls: ControlBindings = {
+    moveUp: normalizeKeyToken(rawControls.moveUp, parsedFromPrompt.moveUp || defaultControls.moveUp),
+    moveDown: normalizeKeyToken(rawControls.moveDown, parsedFromPrompt.moveDown || defaultControls.moveDown),
+    moveLeft: normalizeKeyToken(rawControls.moveLeft, parsedFromPrompt.moveLeft || defaultControls.moveLeft),
+    moveRight: normalizeKeyToken(rawControls.moveRight, parsedFromPrompt.moveRight || defaultControls.moveRight),
+    jump: normalizeKeyToken(rawControls.jump, parsedFromPrompt.jump || defaultControls.jump),
+    action: normalizeKeyToken(rawControls.action, parsedFromPrompt.action || defaultControls.action),
+    dash: normalizeKeyToken(rawControls.dash, parsedFromPrompt.dash || defaultControls.dash),
+    start: normalizeKeyToken(rawControls.start, parsedFromPrompt.start || defaultControls.start),
+  };
+
+  const derivedBindings =
+    resolvedInteraction === 'command-based'
+      ? buildBindingsFromControls(genre, controls)
+      : undefined;
+
   // Never display keyboard instructions on no-command games
-  const rawControlsHint = raw.rules?.controlsHint || libraryMatch.rules.controlsHint;
+  const rawControlsHint = raw.rules?.controlsHint || formatControlsHint(genre, controls);
   const controlsHint =
     resolvedInteraction === 'no-command' &&
     /\b(wasd|arrow|spacebar|keyboard|key)\b/i.test(rawControlsHint)
       ? libraryMatch.rules.controlsHint
       : rawControlsHint;
+
+  const detectedUnsupported = detectUnsupportedMechanics(fallbackPrompt);
+  const mergedUnsupported = Array.from(
+    new Set([
+      ...(Array.isArray(raw.unsupportedNotes) ? raw.unsupportedNotes.map(String) : []),
+      ...detectedUnsupported,
+    ])
+  );
 
   return {
     id: raw.id || `game-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1134,10 +1493,9 @@ export function validateAndNormalizeConfig(
       raw.thumbnailUrl && !raw.thumbnailUrl.startsWith('/src/')
         ? raw.thumbnailUrl
         : libraryMatch.thumbnailUrl,
-    keyboardBindings:
-      resolvedInteraction === 'command-based'
-        ? getKeyboardBindingsForGenre(genre)
-        : undefined,
+    keyboardBindings: derivedBindings,
+    controls,
+    unsupportedNotes: mergedUnsupported.length > 0 ? mergedUnsupported : undefined,
     parameters,
     assets,
     rules: {
@@ -1182,12 +1540,22 @@ export function buildDemoConfigFromPrompt(
   const lower = prompt.toLowerCase();
   let detectedGenre: GameGenre = genre;
 
-  if (interactionType === 'no-command') {
-    if (lower.includes('bubble') || lower.includes('shoot') || lower.includes('pop')) {
+  // Auto-detect interaction category if not explicitly locked
+  let resolvedCat: InteractionCategory | undefined = interactionType;
+  if (!resolvedCat) {
+    const looksNoCommand =
+      /\b(bubble\s*shooter|match[-\s]?3|idle\s*clicker|jigsaw|memory\s*match|color\s*sort|no[-\s]?command|mouse\s*only|touch\s*only|click\s*only)\b/i.test(
+        lower
+      ) && !/\b(wasd|arrow\s*keys?|keyboard|space\s*=\s*jump)\b/i.test(lower);
+    resolvedCat = looksNoCommand ? 'no-command' : 'command-based';
+  }
+
+  if (resolvedCat === 'no-command') {
+    if (lower.includes('bubble') || lower.includes('pop')) {
       detectedGenre = 'bubble-shooter';
     } else if (lower.includes('match') && (lower.includes('3') || lower.includes('gem') || lower.includes('candy'))) {
       detectedGenre = 'match-3';
-    } else if (lower.includes('idle') || lower.includes('click') || lower.includes('tap') || lower.includes('reactor')) {
+    } else if (lower.includes('idle') || lower.includes('clicker') || lower.includes('reactor')) {
       detectedGenre = 'idle-clicker';
     } else if (lower.includes('jigsaw') || lower.includes('mosaic') || lower.includes('tile')) {
       detectedGenre = 'jigsaw-puzzle';
@@ -1209,12 +1577,17 @@ export function buildDemoConfigFromPrompt(
       detectedGenre = 'endless-runner';
     } else if (lower.includes('adventure') || lower.includes('treasure') || lower.includes('vault') || lower.includes('dungeon')) {
       detectedGenre = 'adventure';
-    } else if (lower.includes('space') || lower.includes('asteroid') || lower.includes('shooter')) {
+    } else if (lower.includes('space') || lower.includes('asteroid') || lower.includes('shooter') || lower.includes('shoot')) {
       detectedGenre = 'space-shooter';
-    } else if (interactionType === 'command-based' && NO_COMMAND_GENRES.includes(detectedGenre)) {
+    } else if (resolvedCat === 'command-based' && NO_COMMAND_GENRES.includes(detectedGenre)) {
       detectedGenre = 'space-shooter';
     }
   }
+
+  const parsedControls = parseCustomControlsFromPrompt(prompt);
+  const baseControls = getDefaultControlsForGenre(detectedGenre);
+  const mergedControls: ControlBindings = { ...baseControls, ...parsedControls };
+  const unsupportedNotes = detectUnsupportedMechanics(prompt);
 
   const base =
     GAME_LIBRARY.find((t) => t.genre === detectedGenre)?.config ?? GAME_LIBRARY[0].config;
@@ -1241,6 +1614,8 @@ export function buildDemoConfigFromPrompt(
       tagline: `Demo prototype generated from: "${prompt.slice(0, 95)}${prompt.length > 95 ? '...' : ''}"`,
       source: 'demo',
       generationTimeMs: 340,
+      controls: mergedControls,
+      unsupportedNotes: unsupportedNotes.length > 0 ? unsupportedNotes : undefined,
       parameters: {
         ...preset,
         gravity:
@@ -1250,8 +1625,8 @@ export function buildDemoConfigFromPrompt(
         gameDuration: duration,
       },
       balanceNotes: [
-        `Demo configuration calibrated for ${difficulty} intensity (${getInteractionCategory(detectedGenre, interactionType) === 'no-command' ? 'pointer/touch play' : 'keyboard play'}).`,
-        'Switch to live Gemini AI mode when an API key is active for custom entities and rules.',
+        `Demo configuration calibrated for ${difficulty} intensity (${getInteractionCategory(detectedGenre, resolvedCat) === 'no-command' ? 'pointer/touch play' : 'keyboard play'}).`,
+        'Custom controls recognized from your prompt can be adjusted anytime in Game Instructions.',
         'Adjust parameters to fine-tune gameplay speed, health, and duration.',
       ],
     },
@@ -1260,7 +1635,7 @@ export function buildDemoConfigFromPrompt(
     artStyle,
     difficulty,
     duration,
-    interactionType
+    resolvedCat
   );
 }
 

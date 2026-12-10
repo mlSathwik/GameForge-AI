@@ -11,6 +11,7 @@ import {
   analyzeLocalBalance,
   buildDemoConfigFromPrompt,
   validateAndNormalizeConfig,
+  validatePromptDetails,
 } from '../data/presets';
 
 export interface AiHealthStatus {
@@ -29,25 +30,51 @@ export async function fetchAiHealth(): Promise<AiHealthStatus> {
   }
 }
 
+export interface GenerateGameResult {
+  config?: GameConfig;
+  usedDemo: boolean;
+  needsClarification?: boolean;
+  clarificationMessage?: string;
+  missingDetails?: string[];
+  note?: string;
+  model?: string;
+}
+
 export async function generateGameConfig(params: {
   prompt: string;
-  genre: GameGenre;
+  genre: GameGenre | 'auto';
   artStyle: ArtStyle;
   difficulty: DifficultyLevel;
   duration: number;
-  interactionType?: InteractionCategory;
+  interactionType?: InteractionCategory | 'auto';
   forceDemo?: boolean;
-}): Promise<{ config: GameConfig; usedDemo: boolean; note?: string }> {
+}): Promise<GenerateGameResult> {
   const { prompt, genre, artStyle, difficulty, duration, interactionType, forceDemo } = params;
+
+  const validation = validatePromptDetails(prompt);
+  if (!validation.valid) {
+    return {
+      usedDemo: false,
+      needsClarification: true,
+      clarificationMessage: validation.clarificationMessage,
+      missingDetails: validation.missingDetails,
+    };
+  }
+
+  const fallbackGenre: GameGenre = genre === 'auto' ? 'space-shooter' : genre;
+  const lockedInteraction: InteractionCategory | undefined =
+    interactionType === 'command-based' || interactionType === 'no-command'
+      ? interactionType
+      : undefined;
 
   if (forceDemo) {
     const demoConfig = buildDemoConfigFromPrompt(
       prompt,
-      genre,
+      fallbackGenre,
       artStyle,
       difficulty,
       duration,
-      interactionType
+      lockedInteraction
     );
     return {
       config: demoConfig,
@@ -60,23 +87,50 @@ export async function generateGameConfig(params: {
     const res = await fetch('/api/generate-game', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, genre, artStyle, difficulty, duration, interactionType }),
-    });
-    const rawBody = await res.text();
-    let data: { config?: Partial<GameConfig>; error?: string; generationTimeMs?: number } = {};
-    try {
-      data = rawBody ? JSON.parse(rawBody) : {};
-    } catch {
-      data = { error: `HTTP ${res.status}` };
-    }
-    if (!res.ok || !data.config) {
-      const demoConfig = buildDemoConfigFromPrompt(
+      body: JSON.stringify({
         prompt,
         genre,
         artStyle,
         difficulty,
         duration,
-        interactionType
+        interactionType: interactionType ?? 'auto',
+      }),
+    });
+    const rawBody = await res.text();
+    let data: {
+      config?: Partial<GameConfig>;
+      needsClarification?: boolean;
+      clarificationMessage?: string;
+      error?: string;
+      code?: string;
+      model?: string;
+      generationTimeMs?: number;
+    } = {};
+    try {
+      data = rawBody ? JSON.parse(rawBody) : {};
+    } catch {
+      data = { error: `HTTP ${res.status}` };
+    }
+
+    if (res.ok && data.needsClarification) {
+      return {
+        usedDemo: false,
+        needsClarification: true,
+        clarificationMessage:
+          data.clarificationMessage ||
+          'Please clarify the game type, controls, and win/lose rules you want.',
+        model: data.model,
+      };
+    }
+
+    if (!res.ok || !data.config) {
+      const demoConfig = buildDemoConfigFromPrompt(
+        prompt,
+        fallbackGenre,
+        artStyle,
+        difficulty,
+        duration,
+        lockedInteraction
       );
       return {
         config: demoConfig,
@@ -87,14 +141,19 @@ export async function generateGameConfig(params: {
       };
     }
 
+    const returnedInteraction =
+      data.config.interactionType === 'command-based' || data.config.interactionType === 'no-command'
+        ? data.config.interactionType
+        : undefined;
+
     const validated = validateAndNormalizeConfig(
       data.config,
       prompt,
-      genre,
+      fallbackGenre,
       artStyle,
       difficulty,
       duration,
-      interactionType
+      lockedInteraction ?? returnedInteraction
     );
     return {
       config: {
@@ -103,15 +162,16 @@ export async function generateGameConfig(params: {
         generationTimeMs: data.generationTimeMs || validated.generationTimeMs,
       },
       usedDemo: false,
+      model: data.model,
     };
   } catch {
     const demoConfig = buildDemoConfigFromPrompt(
       prompt,
-      genre,
+      fallbackGenre,
       artStyle,
       difficulty,
       duration,
-      interactionType
+      lockedInteraction
     );
     return {
       config: demoConfig,

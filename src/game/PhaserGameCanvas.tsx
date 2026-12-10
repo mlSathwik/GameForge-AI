@@ -9,11 +9,11 @@ import {
   Crosshair,
   Gamepad2,
 } from 'lucide-react';
-import type { GameConfig, GameTelemetry, PlayState } from '../types/game';
+import type { ControlBindings, GameConfig, GameTelemetry, PlayState } from '../types/game';
 import { generateGameTextures } from './textureGenerator';
 import { soundFx } from './soundFx';
 
-import { getKeyboardBindingsForGenre } from '../data/presets';
+import { getDefaultControlsForGenre, getKeyboardBindingsForGenre } from '../data/presets';
 
 interface PhaserGameCanvasProps {
   config: GameConfig;
@@ -42,8 +42,13 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
   const telemetryCbRef = useRef(onTelemetry);
   const gameOverCbRef = useRef(onGameOverScore);
 
+  const shouldDefaultAutoFire =
+    config.genre === 'space-shooter' &&
+    (!config.controls || config.controls.action === 'SPACE') &&
+    config.source === 'template';
+
   const [playState, setPlayState] = useState<PlayState>('READY');
-  const [autoFire, setAutoFire] = useState<boolean>(true);
+  const [autoFire, setAutoFire] = useState<boolean>(shouldDefaultAutoFire);
   const [hud, setHud] = useState({
     score: 0,
     health: config.parameters.playerHealth,
@@ -57,13 +62,22 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
   });
 
   const playStateRef = useRef<PlayState>('READY');
-  const autoFireRef = useRef<boolean>(true);
+  const autoFireRef = useRef<boolean>(shouldDefaultAutoFire);
   const restartTriggerRef = useRef<number>(0);
 
   configRef.current = config;
   telemetryCbRef.current = onTelemetry;
   gameOverCbRef.current = onGameOverScore;
   autoFireRef.current = autoFire;
+
+  useEffect(() => {
+    const nextDefault =
+      config.genre === 'space-shooter' &&
+      (!config.controls || config.controls.action === 'SPACE') &&
+      config.source === 'template';
+    setAutoFire(nextDefault);
+    autoFireRef.current = nextDefault;
+  }, [config.id, config.genre, config.source, config.controls?.action]);
 
   useEffect(() => {
     soundFx.enabled = soundEnabled;
@@ -81,14 +95,49 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
     }
   }, [config.assets]);
 
+  // Sync Phaser dynamic keyboard/mouse bindings immediately when controls change
+  useEffect(() => {
+    const game = gameRef.current;
+    if (!game) return;
+    const scene = game.scene.getScene('ForgeMainScene');
+    if (scene && scene.scene.isActive()) {
+      scene.events.emit('controls-updated', config.controls);
+    }
+  }, [config.controls]);
+
   // Rebuild Phaser instance when genre or structural reset changes
   useEffect(() => {
     if (!containerRef.current) return;
+
+    const DIGIT_KEY_NAMES = [
+      'ZERO',
+      'ONE',
+      'TWO',
+      'THREE',
+      'FOUR',
+      'FIVE',
+      'SIX',
+      'SEVEN',
+      'EIGHT',
+      'NINE',
+    ];
+
+    const tokenToPhaserKeyCode = (token: string): number | null => {
+      if (!token || token === 'MOUSE_LEFT') return null;
+      if (/^[0-9]$/.test(token)) {
+        const name = DIGIT_KEY_NAMES[Number(token)];
+        return (Phaser.Input.Keyboard.KeyCodes as Record<string, number>)[name] ?? null;
+      }
+      const code = (Phaser.Input.Keyboard.KeyCodes as Record<string, number>)[token];
+      return typeof code === 'number' ? code : null;
+    };
 
     class ForgeMainScene extends Phaser.Scene {
       private player!: Phaser.Physics.Arcade.Sprite;
       private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
       private wasd!: Record<'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT' | 'E', Phaser.Input.Keyboard.Key>;
+      private dynamicKeys = new Map<string, Phaser.Input.Keyboard.Key>();
+      private mouseJustPressed = false;
       private lasers!: Phaser.Physics.Arcade.Group;
       private enemies!: Phaser.Physics.Arcade.Group;
       private obstacles!: Phaser.Physics.Arcade.Group;
@@ -177,13 +226,14 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             'W' | 'A' | 'S' | 'D' | 'SPACE' | 'SHIFT' | 'E',
             Phaser.Input.Keyboard.Key
           >;
+          this.syncDynamicKeys(cfg.controls);
           // Do not globally capture/preventDefault on W,A,S,D,Space,E,Shift,Arrows
           // so users can freely type in the prompt textarea and other form inputs.
           this.input.keyboard.clearCaptures();
           this.input.keyboard.disableGlobalCapture();
         }
 
-        // Pointer convenience fallback
+        // Pointer click & convenience fallback
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           if (
             typeof document !== 'undefined' &&
@@ -193,8 +243,13 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             document.activeElement.blur();
           }
           if (playStateRef.current !== 'PLAYING') return;
+          this.mouseJustPressed = true;
+
+          const activeControls =
+            configRef.current.controls ?? getDefaultControlsForGenre(this.activeGenre);
           if (
             (this.activeGenre === 'platformer' || this.activeGenre === 'endless-runner') &&
+            activeControls.jump !== 'MOUSE_LEFT' &&
             this.player?.body &&
             this.jumpsUsed < 2
           ) {
@@ -218,6 +273,9 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
         this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
           if (playStateRef.current !== 'PLAYING' || !pointer.isDown) return;
+          const activeControls =
+            configRef.current.controls ?? getDefaultControlsForGenre(this.activeGenre);
+          if (activeControls.action === 'MOUSE_LEFT') return;
           if (
             this.activeGenre === 'space-shooter' ||
             this.activeGenre === 'adventure' ||
@@ -231,6 +289,10 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           }
         });
 
+        this.events.on('controls-updated', (nextControls?: ControlBindings) => {
+          this.syncDynamicKeys(nextControls ?? configRef.current.controls);
+        });
+
         this.events.on('assets-updated', () => {
           this.cameras.main.setBackgroundColor(configRef.current.assets.backgroundColor || '#060a17');
           if (this.player?.active) this.player.setTexture('gf-player');
@@ -241,6 +303,37 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
         });
 
         this.emitTelemetrySnapshot(true);
+      }
+
+      private syncDynamicKeys(controls?: ControlBindings) {
+        if (!this.input.keyboard) return;
+        const active = controls ?? getDefaultControlsForGenre(this.activeGenre);
+        const tokens = Object.values(active);
+        for (const tok of tokens) {
+          if (!tok || tok === 'MOUSE_LEFT' || this.dynamicKeys.has(tok)) continue;
+          const keyCode = tokenToPhaserKeyCode(tok);
+          if (keyCode !== null) {
+            const keyObj = this.input.keyboard.addKey(keyCode, false, false);
+            this.dynamicKeys.set(tok, keyObj);
+          }
+        }
+        this.input.keyboard.clearCaptures();
+        this.input.keyboard.disableGlobalCapture();
+      }
+
+      private isTokenDown(token: string): boolean {
+        if (token === 'MOUSE_LEFT') {
+          return Boolean(this.input.activePointer?.isDown);
+        }
+        return Boolean(this.dynamicKeys.get(token)?.isDown);
+      }
+
+      private isTokenJustDown(token: string): boolean {
+        if (token === 'MOUSE_LEFT') {
+          return this.mouseJustPressed;
+        }
+        const keyObj = this.dynamicKeys.get(token);
+        return keyObj ? Phaser.Input.Keyboard.JustDown(keyObj) : false;
       }
 
       private setupArenaForGenre() {
@@ -903,14 +996,36 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
       }
 
       private updatePlayerMovement(time: number, delta: number) {
+        const hasCustomControls = Boolean(configRef.current.controls);
+        const controls =
+          configRef.current.controls ?? getDefaultControlsForGenre(this.activeGenre);
+        this.syncDynamicKeys(controls);
+
         if (this.activeGenre === 'snake') {
-          if (Phaser.Input.Keyboard.JustDown(this.cursors.left) || Phaser.Input.Keyboard.JustDown(this.wasd.A)) {
+          const goLeft = hasCustomControls
+            ? this.isTokenJustDown(controls.moveLeft)
+            : Phaser.Input.Keyboard.JustDown(this.cursors.left) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.A);
+          const goRight = hasCustomControls
+            ? this.isTokenJustDown(controls.moveRight)
+            : Phaser.Input.Keyboard.JustDown(this.cursors.right) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.D);
+          const goUp = hasCustomControls
+            ? this.isTokenJustDown(controls.moveUp)
+            : Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.W);
+          const goDown = hasCustomControls
+            ? this.isTokenJustDown(controls.moveDown)
+            : Phaser.Input.Keyboard.JustDown(this.cursors.down) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.S);
+
+          if (goLeft) {
             this.enqueueSnakeDir({ x: -1, y: 0 });
-          } else if (Phaser.Input.Keyboard.JustDown(this.cursors.right) || Phaser.Input.Keyboard.JustDown(this.wasd.D)) {
+          } else if (goRight) {
             this.enqueueSnakeDir({ x: 1, y: 0 });
-          } else if (Phaser.Input.Keyboard.JustDown(this.cursors.up) || Phaser.Input.Keyboard.JustDown(this.wasd.W)) {
+          } else if (goUp) {
             this.enqueueSnakeDir({ x: 0, y: -1 });
-          } else if (Phaser.Input.Keyboard.JustDown(this.cursors.down) || Phaser.Input.Keyboard.JustDown(this.wasd.S)) {
+          } else if (goDown) {
             this.enqueueSnakeDir({ x: 0, y: 1 });
           }
 
@@ -925,18 +1040,36 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
               this.stepSnakeTick();
             }
           }
+          this.mouseJustPressed = false;
           return;
         }
 
-        if (!this.player?.body) return;
+        if (!this.player?.body) {
+          this.mouseJustPressed = false;
+          return;
+        }
         const speed = configRef.current.parameters.playerSpeed;
-        const left = this.cursors?.left.isDown || this.wasd?.A.isDown;
-        const right = this.cursors?.right.isDown || this.wasd?.D.isDown;
-        const up = this.cursors?.up.isDown || this.wasd?.W.isDown;
-        const down = this.cursors?.down.isDown || this.wasd?.S.isDown;
-        const space = this.cursors?.space.isDown || this.wasd?.SPACE.isDown;
-        const shift = this.wasd?.SHIFT.isDown;
-        const stunKey = this.wasd?.E.isDown || space;
+        const left = hasCustomControls
+          ? this.isTokenDown(controls.moveLeft)
+          : Boolean(this.cursors?.left.isDown || this.wasd?.A.isDown);
+        const right = hasCustomControls
+          ? this.isTokenDown(controls.moveRight)
+          : Boolean(this.cursors?.right.isDown || this.wasd?.D.isDown);
+        const up = hasCustomControls
+          ? this.isTokenDown(controls.moveUp)
+          : Boolean(this.cursors?.up.isDown || this.wasd?.W.isDown);
+        const down = hasCustomControls
+          ? this.isTokenDown(controls.moveDown)
+          : Boolean(this.cursors?.down.isDown || this.wasd?.S.isDown);
+        const actionHeld = hasCustomControls
+          ? this.isTokenDown(controls.action)
+          : Boolean(this.cursors?.space.isDown || this.wasd?.SPACE.isDown);
+        const shift = hasCustomControls
+          ? this.isTokenDown(controls.dash)
+          : Boolean(this.wasd?.SHIFT.isDown);
+        const stunKey = hasCustomControls
+          ? this.isTokenDown(controls.action) || this.isTokenDown(controls.jump)
+          : Boolean(this.wasd?.E.isDown || this.cursors?.space.isDown || this.wasd?.SPACE.isDown);
 
         if (this.activeGenre === 'space-shooter') {
           let vx = 0;
@@ -948,7 +1081,11 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           this.player.setVelocity(vx, vy);
 
           const fireDelay = Math.max(150, 320 - configRef.current.parameters.difficulty * 12);
-          if ((space || autoFireRef.current) && time - this.lastShotAt > fireDelay) {
+          const wantsFire =
+            actionHeld ||
+            (controls.action === 'MOUSE_LEFT' && this.mouseJustPressed) ||
+            autoFireRef.current;
+          if (wantsFire && time - this.lastShotAt > fireDelay) {
             this.lastShotAt = time;
             const laser = this.lasers.create(this.player.x, this.player.y - 24, 'gf-laser') as Phaser.Physics.Arcade.Sprite | null;
             if (laser) {
@@ -977,10 +1114,12 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           if (body.blocked.down) {
             this.jumpsUsed = 0;
           }
-          const jumpPressed =
-            Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
-            Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
-            Phaser.Input.Keyboard.JustDown(this.wasd.SPACE);
+          const jumpPressed = hasCustomControls
+            ? this.isTokenJustDown(controls.jump) ||
+              (controls.moveUp !== controls.jump && this.isTokenJustDown(controls.moveUp))
+            : Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.SPACE);
           if (jumpPressed && this.jumpsUsed < 2) {
             this.player.setVelocityY(-440);
             this.jumpsUsed += 1;
@@ -991,10 +1130,12 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
           const body = this.player.body as Phaser.Physics.Arcade.Body;
           if (body.blocked.down) this.jumpsUsed = 0;
 
-          const jumpPressed =
-            Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
-            Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
-            Phaser.Input.Keyboard.JustDown(this.wasd.SPACE);
+          const jumpPressed = hasCustomControls
+            ? this.isTokenJustDown(controls.jump) ||
+              (controls.moveUp !== controls.jump && this.isTokenJustDown(controls.moveUp))
+            : Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
+              Phaser.Input.Keyboard.JustDown(this.wasd.SPACE);
           if (jumpPressed && this.jumpsUsed < 2) {
             this.player.setVelocityY(-470);
             this.jumpsUsed += 1;
@@ -1042,6 +1183,8 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
             });
           }
         }
+
+        this.mouseJustPressed = false;
       }
 
       private updateGenreSpawners(time: number) {
@@ -1264,19 +1407,51 @@ export const PhaserGameCanvas: React.FC<PhaserGameCanvasProps> = ({
 
     const isEditable = (el: EventTarget | null) =>
       el instanceof HTMLElement &&
+      (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(el.tagName) || el.isContentEditable);
+
+    const isTextField = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
       (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
 
-    const preventGameScroll = (e: KeyboardEvent) => {
+    const keyEventToToken = (e: KeyboardEvent): string => {
+      if (e.code === 'Space') return 'SPACE';
+      if (e.code === 'Enter') return 'ENTER';
+      if (e.code === 'ArrowUp') return 'UP';
+      if (e.code === 'ArrowDown') return 'DOWN';
+      if (e.code === 'ArrowLeft') return 'LEFT';
+      if (e.code === 'ArrowRight') return 'RIGHT';
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') return 'SHIFT';
+      if (e.code === 'Tab') return 'TAB';
+      if (/^[a-zA-Z0-9]$/.test(e.key)) return e.key.toUpperCase();
+      return '';
+    };
+
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (isTextField(e.target) || isTextField(document.activeElement)) return;
+
+      const activeControls =
+        configRef.current.controls ?? getDefaultControlsForGenre(configRef.current.genre);
+      const token = keyEventToToken(e);
+
+      if (playStateRef.current === 'READY' && token && token === activeControls.start && !isEditable(e.target)) {
+        e.preventDefault();
+        playStateRef.current = 'PLAYING';
+        setPlayState('PLAYING');
+        return;
+      }
+
       if (playStateRef.current !== 'PLAYING') return;
-      if (isEditable(e.target) || isEditable(document.activeElement)) return;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      if (
+        ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) ||
+        (token && Object.values(activeControls).includes(token) && token === 'SPACE')
+      ) {
         e.preventDefault();
       }
     };
-    window.addEventListener('keydown', preventGameScroll);
+    window.addEventListener('keydown', handleWindowKeyDown);
 
     return () => {
-      window.removeEventListener('keydown', preventGameScroll);
+      window.removeEventListener('keydown', handleWindowKeyDown);
       game.destroy(true);
       gameRef.current = null;
     };

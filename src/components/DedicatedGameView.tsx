@@ -4,24 +4,20 @@ import {
   Save,
   Wand2,
   Check,
-  Keyboard,
-  MousePointerClick,
   Palette,
 } from 'lucide-react';
 import type {
+  ControlBindings,
   DifficultyLevel,
   GameConfig,
   GameParameters,
   GameTelemetry,
   NavSection,
 } from '../types/game';
-import {
-  getGenreLabel,
-  getInteractionCategory,
-  getKeyboardBindingsForGenre,
-} from '../data/presets';
+import { getGenreLabel, getInteractionCategory } from '../data/presets';
 import { GamePreviewPlayer } from '../game/GamePreviewPlayer';
 import { ParameterOptimizer } from './ParameterOptimizer';
+import { GameInstructionsPanel } from './GameInstructionsPanel';
 
 interface DedicatedGameViewProps {
   activeConfig: GameConfig;
@@ -29,6 +25,7 @@ interface DedicatedGameViewProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onUpdateParameters: (next: GameParameters, difficultyLabel?: DifficultyLevel) => void;
+  onUpdateControls: (next: ControlBindings) => void;
   onSaveProject: (config: GameConfig) => void;
   onTelemetry: (telemetry: GameTelemetry) => void;
   onGameOverScore: (score: number) => void;
@@ -41,6 +38,7 @@ export const DedicatedGameView: React.FC<DedicatedGameViewProps> = ({
   soundEnabled,
   onToggleSound,
   onUpdateParameters,
+  onUpdateControls,
   onSaveProject,
   onTelemetry,
   onGameOverScore,
@@ -50,9 +48,6 @@ export const DedicatedGameView: React.FC<DedicatedGameViewProps> = ({
 
   const category = getInteractionCategory(activeConfig.genre, activeConfig.interactionType);
   const isCommandBased = category === 'command-based';
-  const keyboardBindings = isCommandBased
-    ? activeConfig.keyboardBindings ?? getKeyboardBindingsForGenre(activeConfig.genre) ?? []
-    : [];
 
   const handleSave = () => {
     onSaveProject(activeConfig);
@@ -123,7 +118,7 @@ export const DedicatedGameView: React.FC<DedicatedGameViewProps> = ({
         </div>
       </div>
 
-      {/* Dedicated Playable Viewport + Controls Panel */}
+      {/* Dedicated Playable Viewport + Game Instructions Panel */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <div className="xl:col-span-8">
           <GamePreviewPlayer
@@ -135,60 +130,13 @@ export const DedicatedGameView: React.FC<DedicatedGameViewProps> = ({
           />
         </div>
 
-        <aside className="xl:col-span-4 rounded-xl border border-slate-800/90 bg-[#0B101E] p-5 space-y-5">
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-cyan-300">
-              {isCommandBased ? 'Keyboard Controls' : 'Pointer & Touch Interaction'}
-            </div>
-            <h3 className="text-base font-semibold text-white">How to Play</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">{activeConfig.tagline}</p>
-          </div>
-
-          {isCommandBased ? (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
-                <Keyboard className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Required Keyboard Bindings</span>
-              </div>
-              <div className="space-y-2">
-                {keyboardBindings.map((kb) => (
-                  <div
-                    key={kb.keys}
-                    className="rounded-lg border border-slate-800 bg-[#060913] px-3 py-2.5 space-y-1"
-                  >
-                    <div className="text-xs font-mono font-semibold text-cyan-300">{kb.keys}</div>
-                    <div className="text-xs text-slate-300">{kb.action}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
-                <MousePointerClick className="w-3.5 h-3.5 text-violet-400" />
-                <span>Zero Keyboard Input Required</span>
-              </div>
-              <div className="rounded-lg border border-slate-800 bg-[#060913] p-3.5 text-xs text-slate-300 leading-relaxed">
-                {activeConfig.rules.controlsHint}
-              </div>
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-slate-800/80 space-y-2.5 text-xs">
-            <div>
-              <div className="text-slate-500">Objective</div>
-              <div className="text-slate-200 mt-0.5 leading-relaxed">
-                {activeConfig.rules.objective}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">Win Condition</div>
-              <div className="text-slate-200 mt-0.5 leading-relaxed">
-                {activeConfig.rules.winCondition}
-              </div>
-            </div>
-          </div>
-        </aside>
+        <div className="xl:col-span-4">
+          <GameInstructionsPanel
+            config={activeConfig}
+            onUpdateControls={onUpdateControls}
+            compact
+          />
+        </div>
       </div>
 
       {/* Live Parameter Optimizer */}

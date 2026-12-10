@@ -16,6 +16,7 @@ import type {
   AppSettings,
   ArtStyle,
   AssetCustomization,
+  ControlBindings,
   DifficultyLevel,
   FeaturedTemplate,
   GameConfig,
@@ -28,7 +29,10 @@ import type {
 import {
   DEFAULT_SETTINGS,
   FEATURED_TEMPLATES,
+  buildBindingsFromControls,
+  formatControlsHint,
   getGenreLabel,
+  getInteractionCategory,
 } from './data/presets';
 import {
   loadAppSettings,
@@ -158,6 +162,24 @@ export default function App() {
       artStyle: nextArtStyle ?? prev.artStyle,
       assets: nextAssets,
     }));
+  };
+
+  const handleUpdateControls = (nextControls: ControlBindings) => {
+    setActiveConfig((prev) => {
+      const category = getInteractionCategory(prev.genre, prev.interactionType);
+      return {
+        ...prev,
+        controls: nextControls,
+        keyboardBindings:
+          category === 'command-based'
+            ? buildBindingsFromControls(prev.genre, nextControls)
+            : undefined,
+        rules: {
+          ...prev.rules,
+          controlsHint: formatControlsHint(prev.genre, nextControls),
+        },
+      };
+    });
   };
 
   const handleSaveProject = (configToSave: GameConfig) => {
@@ -450,6 +472,7 @@ export default function App() {
                 setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))
               }
               onUpdateParameters={handleUpdateParameters}
+              onUpdateControls={handleUpdateControls}
               onSaveProject={handleSaveProject}
               onTelemetry={setTelemetry}
               onGameOverScore={handleGameOverScore}
@@ -470,6 +493,7 @@ export default function App() {
               }
               onConfigChange={handleConfigChange}
               onUpdateParameters={handleUpdateParameters}
+              onUpdateControls={handleUpdateControls}
               onSaveProject={handleSaveProject}
               onTelemetry={setTelemetry}
               onGameOverScore={handleGameOverScore}

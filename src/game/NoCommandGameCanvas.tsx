@@ -146,13 +146,48 @@ export const NoCommandGameCanvas: React.FC<NoCommandGameCanvasProps> = ({
     });
   }, [playState, score, timeRemaining, level, coinsCollected, config.parameters.gameDuration, config.parameters.playerHealth]);
 
-  const handleStart = () => {
+  const handleStart = useCallback(() => {
     if (playState === 'GAME_OVER') {
-      handleRestart();
+      setScore(0);
+      setLevel(1);
+      setCoinsCollected(0);
+      setTimeRemaining(config.parameters.gameDuration);
+      setEndReason('TIME');
+      historyRef.current = [];
+      setResetNonce((n) => n + 1);
+      setPlayState('PLAYING');
       return;
     }
     setPlayState('PLAYING');
-  };
+  }, [playState, config.parameters.gameDuration]);
+
+  useEffect(() => {
+    const startToken = (config.controls?.start || 'ENTER').toUpperCase();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (playState !== 'READY') return;
+      const el = e.target;
+      if (
+        el instanceof HTMLElement &&
+        (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(el.tagName) || el.isContentEditable)
+      ) {
+        return;
+      }
+      const keyToken =
+        e.code === 'Space'
+          ? 'SPACE'
+          : e.code === 'Enter'
+            ? 'ENTER'
+            : /^[a-zA-Z0-9]$/.test(e.key)
+              ? e.key.toUpperCase()
+              : '';
+      if (keyToken && keyToken === startToken) {
+        e.preventDefault();
+        handleStart();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [playState, config.controls?.start, handleStart]);
 
   const handlePauseResume = () => {
     setPlayState((s) => (s === 'PLAYING' ? 'PAUSED' : s === 'PAUSED' ? 'PLAYING' : s));

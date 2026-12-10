@@ -102,6 +102,27 @@ export interface KeyboardBinding {
   action: string;
 }
 
+export type ControlAction =
+  | 'moveUp'
+  | 'moveDown'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'jump'
+  | 'action'
+  | 'dash'
+  | 'start';
+
+export interface ControlBindings {
+  moveUp: string;
+  moveDown: string;
+  moveLeft: string;
+  moveRight: string;
+  jump: string;
+  action: string;
+  dash: string;
+  start: string;
+}
+
 export interface GameConfig {
   id: string;
   title: string;
@@ -116,6 +137,8 @@ export interface GameConfig {
   createdAt: string;
   thumbnailUrl?: string;
   keyboardBindings?: KeyboardBinding[];
+  controls?: ControlBindings;
+  unsupportedNotes?: string[];
   parameters: GameParameters;
   assets: AssetCustomization;
   rules: GameRules;
