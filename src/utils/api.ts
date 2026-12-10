@@ -17,16 +17,81 @@ import {
 export interface AiHealthStatus {
   ok: boolean;
   aiConfigured: boolean;
+  verified: boolean;
+  backendReachable: boolean;
   model: string;
+  error?: string;
 }
 
 export async function fetchAiHealth(): Promise<AiHealthStatus> {
   try {
     const res = await fetch('/api/health');
-    if (!res.ok) return { ok: false, aiConfigured: false, model: 'gemini-4-hydrogen' };
-    return await res.json();
-  } catch {
-    return { ok: false, aiConfigured: false, model: 'gemini-4-hydrogen' };
+    const raw = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+    if (raw.trim().startsWith('<') || !contentType.includes('application/json')) {
+      return {
+        ok: false,
+        aiConfigured: false,
+        verified: false,
+        backendReachable: false,
+        model: 'gemini-4-hydrogen',
+        error: `Backend /api/health returned ${contentType || 'HTML'} instead of JSON (HTTP ${res.status}).`,
+      };
+    }
+    const data = raw ? JSON.parse(raw) : {};
+    return {
+      ok: Boolean(res.ok && data.ok),
+      aiConfigured: Boolean(data.aiConfigured),
+      verified: Boolean(data.verified),
+      backendReachable: true,
+      model: data.model || 'gemini-4-hydrogen',
+      error: data.error,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      aiConfigured: false,
+      verified: false,
+      backendReachable: false,
+      model: 'gemini-4-hydrogen',
+      error: err instanceof Error ? err.message : 'Unable to reach /api/health.',
+    };
+  }
+}
+
+export async function verifyGeminiLive(): Promise<AiHealthStatus> {
+  try {
+    const res = await fetch('/api/health?verify=1');
+    const raw = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+    if (raw.trim().startsWith('<') || !contentType.includes('application/json')) {
+      return {
+        ok: false,
+        aiConfigured: false,
+        verified: false,
+        backendReachable: false,
+        model: 'gemini-4-hydrogen',
+        error: `Backend /api/health returned ${contentType || 'HTML'} instead of JSON (HTTP ${res.status}).`,
+      };
+    }
+    const data = raw ? JSON.parse(raw) : {};
+    return {
+      ok: Boolean(res.ok && data.ok),
+      aiConfigured: Boolean(data.aiConfigured),
+      verified: Boolean(res.ok && data.verified),
+      backendReachable: true,
+      model: data.model || 'gemini-4-hydrogen',
+      error: data.error || (!res.ok ? `HTTP ${res.status}` : undefined),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      aiConfigured: false,
+      verified: false,
+      backendReachable: false,
+      model: 'gemini-4-hydrogen',
+      error: err instanceof Error ? err.message : 'Network error testing Gemini API.',
+    };
   }
 }
 
@@ -36,8 +101,36 @@ export interface GenerateGameResult {
   needsClarification?: boolean;
   clarificationMessage?: string;
   missingDetails?: string[];
+  error?: string;
+  errorCode?: string;
+  canUseDemoFallback?: boolean;
   note?: string;
   model?: string;
+}
+
+export function generateDemoFallbackConfig(params: {
+  prompt: string;
+  genre: GameGenre | 'auto';
+  artStyle: ArtStyle;
+  difficulty: DifficultyLevel;
+  duration: number;
+  interactionType?: InteractionCategory | 'auto';
+}): GameConfig {
+  const { prompt, genre, artStyle, difficulty, duration, interactionType } = params;
+  const fallbackGenre: GameGenre = genre === 'auto' ? 'space-shooter' : genre;
+  const lockedInteraction: InteractionCategory | undefined =
+    interactionType === 'command-based' || interactionType === 'no-command'
+      ? interactionType
+      : undefined;
+
+  return buildDemoConfigFromPrompt(
+    prompt,
+    fallbackGenre,
+    artStyle,
+    difficulty,
+    duration,
+    lockedInteraction
+  );
 }
 
 export async function generateGameConfig(params: {
@@ -68,16 +161,8 @@ export async function generateGameConfig(params: {
       : undefined;
 
   if (forceDemo) {
-    const demoConfig = buildDemoConfigFromPrompt(
-      prompt,
-      fallbackGenre,
-      artStyle,
-      difficulty,
-      duration,
-      lockedInteraction
-    );
     return {
-      config: demoConfig,
+      config: generateDemoFallbackConfig(params),
       usedDemo: true,
       note: 'Demo Mode active in Settings — generated with local preset calibration.',
     };
@@ -96,7 +181,19 @@ export async function generateGameConfig(params: {
         interactionType: interactionType ?? 'auto',
       }),
     });
+
     const rawBody = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+
+    if (rawBody.trim().startsWith('<') || (contentType && !contentType.includes('application/json'))) {
+      return {
+        usedDemo: false,
+        error: `The /api/generate-game endpoint returned ${contentType || 'HTML'} instead of JSON (HTTP ${res.status}). Ensure the Node/Express server or Vercel /api functions are active.`,
+        errorCode: 'INVALID_ENDPOINT_RESPONSE',
+        canUseDemoFallback: true,
+      };
+    }
+
     let data: {
       config?: Partial<GameConfig>;
       needsClarification?: boolean;
@@ -109,7 +206,12 @@ export async function generateGameConfig(params: {
     try {
       data = rawBody ? JSON.parse(rawBody) : {};
     } catch {
-      data = { error: `HTTP ${res.status}` };
+      return {
+        usedDemo: false,
+        error: `The /api/generate-game endpoint returned malformed JSON (HTTP ${res.status}).`,
+        errorCode: 'INVALID_RESPONSE',
+        canUseDemoFallback: true,
+      };
     }
 
     if (res.ok && data.needsClarification) {
@@ -123,21 +225,21 @@ export async function generateGameConfig(params: {
       };
     }
 
-    if (!res.ok || !data.config) {
-      const demoConfig = buildDemoConfigFromPrompt(
-        prompt,
-        fallbackGenre,
-        artStyle,
-        difficulty,
-        duration,
-        lockedInteraction
-      );
+    if (!res.ok || data.error) {
       return {
-        config: demoConfig,
-        usedDemo: true,
-        note: data?.error
-          ? `Gemini API unavailable (${data.error}). Loaded labeled Demo Mode configuration.`
-          : `Gemini API unavailable (HTTP ${res.status}). Loaded labeled Demo Mode configuration.`,
+        usedDemo: false,
+        error: data.error || `Gemini API request failed (HTTP ${res.status}).`,
+        errorCode: data.code || 'GEMINI_ERROR',
+        canUseDemoFallback: true,
+      };
+    }
+
+    if (!data.config) {
+      return {
+        usedDemo: false,
+        error: `Gemini endpoint responded (HTTP ${res.status}) without a game configuration payload.`,
+        errorCode: 'INVALID_RESPONSE',
+        canUseDemoFallback: true,
       };
     }
 
@@ -164,19 +266,15 @@ export async function generateGameConfig(params: {
       usedDemo: false,
       model: data.model,
     };
-  } catch {
-    const demoConfig = buildDemoConfigFromPrompt(
-      prompt,
-      fallbackGenre,
-      artStyle,
-      difficulty,
-      duration,
-      lockedInteraction
-    );
+  } catch (err) {
     return {
-      config: demoConfig,
-      usedDemo: true,
-      note: 'Network or server endpoint unreachable. Loaded labeled Demo Mode configuration.',
+      usedDemo: false,
+      error:
+        err instanceof Error && err.message
+          ? `Network error calling /api/generate-game: ${err.message}`
+          : 'Network or server endpoint unreachable when calling /api/generate-game.',
+      errorCode: 'NETWORK_ERROR',
+      canUseDemoFallback: true,
     };
   }
 }

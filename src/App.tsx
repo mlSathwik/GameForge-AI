@@ -40,7 +40,7 @@ import {
   persistAppSettings,
   persistProjects,
 } from './utils/storage';
-import { fetchAiHealth, type AiHealthStatus } from './utils/api';
+import { fetchAiHealth, verifyGeminiLive, type AiHealthStatus } from './utils/api';
 import { DashboardView } from './components/DashboardView';
 import { GameLibraryView } from './components/GameLibraryView';
 import { DedicatedGameView } from './components/DedicatedGameView';
@@ -75,10 +75,17 @@ export default function App() {
   const [lastGenerationTimeMs, setLastGenerationTimeMs] = useState<number>(420);
 
   const [aiHealth, setAiHealth] = useState<AiHealthStatus>({
-    ok: true,
+    ok: false,
     aiConfigured: false,
+    verified: false,
+    backendReachable: true,
     model: 'gemini-4-hydrogen',
   });
+  const [geminiGenerationStatus, setGeminiGenerationStatus] = useState<{
+    state: 'untested' | 'success' | 'error';
+    model?: string;
+    message?: string;
+  }>({ state: 'untested' });
 
   const [telemetry, setTelemetry] = useState<GameTelemetry>({
     playState: 'READY',
@@ -94,12 +101,27 @@ export default function App() {
     history: [],
   });
 
-  const refreshHealth = useCallback(() => {
+  const refreshHealth = useCallback((verifyLive = false) => {
+    if (verifyLive) {
+      verifyGeminiLive().then((res) => {
+        setAiHealth(res);
+        if (res.verified) {
+          setGeminiGenerationStatus({ state: 'success', model: res.model });
+        } else {
+          setGeminiGenerationStatus({
+            state: 'error',
+            model: res.model,
+            message: res.error || 'Gemini verification failed.',
+          });
+        }
+      });
+      return;
+    }
     fetchAiHealth().then((res) => setAiHealth(res));
   }, []);
 
   useEffect(() => {
-    refreshHealth();
+    refreshHealth(false);
   }, [refreshHealth]);
 
   useEffect(() => {
@@ -425,9 +447,15 @@ export default function App() {
             <span className="hidden sm:inline text-xs text-slate-400 whitespace-nowrap">
               {settings.preferDemoMode
                 ? 'Demo Mode Active'
-                : aiHealth.aiConfigured
-                  ? 'Gemini AI Ready'
-                  : 'Demo Fallback Active'}
+                : geminiGenerationStatus.state === 'success'
+                  ? 'Gemini AI Verified'
+                  : geminiGenerationStatus.state === 'error'
+                    ? 'Gemini API Error'
+                    : !aiHealth.backendReachable
+                      ? 'Backend API Offline'
+                      : aiHealth.aiConfigured
+                        ? 'Server Key Configured'
+                        : 'API Key Missing'}
             </span>
             <button
               type="button"
@@ -448,6 +476,7 @@ export default function App() {
               projects={projects}
               totalCreatedCount={totalCreatedCount}
               aiConfigured={aiHealth.aiConfigured}
+              geminiVerified={geminiGenerationStatus.state === 'success'}
               preferDemoMode={settings.preferDemoMode}
               onNavigate={handleNavigate}
               onLoadTemplate={handleLoadTemplate}
@@ -499,6 +528,7 @@ export default function App() {
               onGameOverScore={handleGameOverScore}
               onNavigate={handleNavigate}
               onRecordGeneration={(ms) => setLastGenerationTimeMs(ms)}
+              onGeminiStatusChange={(next) => setGeminiGenerationStatus(next)}
             />
           )}
 
@@ -538,6 +568,7 @@ export default function App() {
             <SettingsView
               settings={settings}
               aiHealth={aiHealth}
+              geminiGenerationStatus={geminiGenerationStatus}
               onUpdateSettings={setSettings}
               onRefreshHealth={refreshHealth}
               onResetWorkspace={handleResetWorkspace}

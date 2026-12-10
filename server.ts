@@ -7,6 +7,7 @@ import {
   handleBalanceAdvice,
   handleGenerateAsset,
   handleGenerateGame,
+  handleVerifyGemini,
 } from './lib/geminiHandlers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -18,7 +19,12 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (req, res) => {
+    if (req.query?.verify === '1' || req.query?.verify === 'true') {
+      const result = await handleVerifyGemini();
+      res.status(result.status).json(result.body);
+      return;
+    }
     const result = getGeminiHealth();
     res.status(result.status).json(result.body);
   });

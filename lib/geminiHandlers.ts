@@ -2,7 +2,7 @@ import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 
 export const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen';
 export const FALLBACK_MODELS = Array.from(
-  new Set([PRIMARY_MODEL, 'gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'])
+  new Set([PRIMARY_MODEL, 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'])
 );
 
 export type GeminiErrorCode =
@@ -120,7 +120,7 @@ async function generateWithModelFallback<T>(
   for (let i = 0; i < FALLBACK_MODELS.length; i++) {
     const model = FALLBACK_MODELS[i];
     const isLastModel = i === FALLBACK_MODELS.length - 1;
-    const maxAttempts = isLastModel ? 2 : 1;
+    const maxAttempts = isLastModel ? 3 : 2;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
@@ -145,7 +145,7 @@ async function generateWithModelFallback<T>(
         }
 
         if (attempt < maxAttempts || i < FALLBACK_MODELS.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 350));
+          await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
         }
       }
     }
@@ -201,10 +201,77 @@ export function getGeminiHealth(): HandlerResult {
     body: {
       ok: true,
       aiConfigured: Boolean(ai),
+      verified: false,
       model: PRIMARY_MODEL,
       fallbackModels: FALLBACK_MODELS,
     },
   };
+}
+
+export async function handleVerifyGemini(): Promise<HandlerResult> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      status: 503,
+      body: {
+        ok: false,
+        aiConfigured: false,
+        verified: false,
+        error: 'GEMINI_API_KEY is not configured in server environment.',
+        code: 'NO_API_KEY',
+      },
+    };
+  }
+
+  try {
+    const { result: response, model } = await generateWithModelFallback((candidateModel, includeThinking) =>
+      ai.models.generateContent({
+        model: candidateModel,
+        contents: 'Reply with the single word: OK',
+        config: {
+          maxOutputTokens: 32,
+          ...(includeThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+        },
+      })
+    );
+    const text = (response.text || '').trim();
+    if (!text) {
+      return {
+        status: 502,
+        body: {
+          ok: false,
+          aiConfigured: true,
+          verified: false,
+          error: 'Gemini returned an empty verification response.',
+          code: 'INVALID_RESPONSE',
+        },
+      };
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        aiConfigured: true,
+        verified: true,
+        model,
+      },
+    };
+  } catch (err) {
+    const classified =
+      typeof err === 'object' && err !== null && 'code' in err && 'status' in err
+        ? (err as { status: number; code: GeminiErrorCode; message: string })
+        : classifyGeminiError(err);
+    return {
+      status: classified.status,
+      body: {
+        ok: false,
+        aiConfigured: true,
+        verified: false,
+        error: classified.message,
+        code: classified.code,
+      },
+    };
+  }
 }
 
 export async function handleGenerateGame(payload: Record<string, unknown> = {}): Promise<HandlerResult> {
@@ -474,6 +541,24 @@ Return clear win/lose rules in "rules", thematic entity names in "entities", viv
           generationTimeMs,
           model,
           source: 'gemini',
+        },
+      };
+    }
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.title !== 'string' ||
+      !parsed.parameters ||
+      !parsed.rules ||
+      !parsed.entities
+    ) {
+      return {
+        status: 502,
+        body: {
+          error: 'Gemini returned an incomplete game configuration JSON object.',
+          code: 'INVALID_RESPONSE',
+          fallbackAvailable: true,
         },
       };
     }

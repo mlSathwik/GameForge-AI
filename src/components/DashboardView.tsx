@@ -21,6 +21,7 @@ interface DashboardViewProps {
   projects: SavedProject[];
   totalCreatedCount: number;
   aiConfigured: boolean;
+  geminiVerified?: boolean;
   preferDemoMode: boolean;
   onNavigate: (section: NavSection) => void;
   onLoadTemplate: (template: FeaturedTemplate, openCreator?: boolean) => void;
@@ -32,6 +33,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   projects,
   totalCreatedCount,
   aiConfigured,
+  geminiVerified,
   preferDemoMode,
   onNavigate,
   onLoadTemplate,
@@ -51,7 +53,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="lg:col-span-8 space-y-4">
             <div className="text-xs font-medium text-cyan-300">
               AI Game Creation Platform · Phaser 3 Engine ·{' '}
-              {aiConfigured && !preferDemoMode ? 'Gemini AI Ready' : 'Demo Mode Ready'}
+              {preferDemoMode
+                ? 'Demo Mode Active'
+                : geminiVerified
+                  ? 'Gemini AI Verified'
+                  : aiConfigured
+                    ? 'Gemini API Key Configured'
+                    : 'API Key Not Configured'}
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight text-balance">
               Turn Your Imagination Into Games

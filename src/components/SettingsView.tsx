@@ -11,8 +11,13 @@ import type { AiHealthStatus } from '../utils/api';
 interface SettingsViewProps {
   settings: AppSettings;
   aiHealth: AiHealthStatus;
+  geminiGenerationStatus: {
+    state: 'untested' | 'success' | 'error';
+    model?: string;
+    message?: string;
+  };
   onUpdateSettings: (next: AppSettings) => void;
-  onRefreshHealth: () => void;
+  onRefreshHealth: (verifyLive?: boolean) => void;
   onResetWorkspace: () => void;
 }
 
@@ -26,17 +31,25 @@ const THEMES: { id: AppTheme; label: string; desc: string }[] = [
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   aiHealth,
+  geminiGenerationStatus,
   onUpdateSettings,
   onRefreshHealth,
   onResetWorkspace,
 }) => {
   const [checkingHealth, setCheckingHealth] = React.useState(false);
+  const [testingLive, setTestingLive] = React.useState(false);
   const [resetDone, setResetDone] = React.useState(false);
 
   const handleCheckHealth = () => {
     setCheckingHealth(true);
-    onRefreshHealth();
+    onRefreshHealth(false);
     window.setTimeout(() => setCheckingHealth(false), 600);
+  };
+
+  const handleTestLiveGemini = () => {
+    setTestingLive(true);
+    onRefreshHealth(true);
+    window.setTimeout(() => setTestingLive(false), 2000);
   };
 
   const handleReset = () => {
@@ -58,34 +71,67 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="rounded-xl border border-slate-800/90 bg-[#0B101E] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-base font-semibold text-white">AI & Demo Mode Status</h3>
-          <button
-            type="button"
-            onClick={handleCheckHealth}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-200 border border-slate-700 hover:border-cyan-500/40 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
-            <span>{checkingHealth ? 'Checking...' : 'Check Server Status'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCheckHealth}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-200 border border-slate-700 hover:border-cyan-500/40 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
+              <span>{checkingHealth ? 'Checking...' : 'Check Server Config'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleTestLiveGemini}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/25 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${testingLive ? 'animate-spin' : ''}`} />
+              <span>{testingLive ? 'Testing Gemini...' : 'Test Live Gemini API'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="rounded-lg border border-slate-800 bg-[#060913] p-4 space-y-1.5">
+          <div className="rounded-lg border border-slate-800 bg-[#060913] p-4 space-y-2">
             <div className="text-xs text-slate-400">Gemini API Integration</div>
             <div className="flex items-center gap-2 text-sm font-semibold">
-              {aiHealth.aiConfigured ? (
+              {!aiHealth.backendReachable ? (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span className="text-emerald-300">Connected ({aiHealth.model})</span>
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span className="text-rose-300">Backend API Route Unreachable</span>
+                </>
+              ) : geminiGenerationStatus.state === 'success' ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="text-emerald-300">
+                    Verified Live ({geminiGenerationStatus.model || aiHealth.model})
+                  </span>
+                </>
+              ) : geminiGenerationStatus.state === 'error' ? (
+                <>
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span className="text-rose-300">Last Gemini Call Failed</span>
+                </>
+              ) : aiHealth.aiConfigured ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0" />
+                  <span className="text-cyan-300">
+                    Server Key Configured ({aiHealth.model})
+                  </span>
                 </>
               ) : (
                 <>
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  <span className="text-amber-300">API Key Not Detected (Fallback Active)</span>
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="text-amber-300">GEMINI_API_KEY Missing on Server</span>
                 </>
               )}
             </div>
-            <p className="text-xs text-slate-500">
-              All Gemini requests execute securely through the Express backend proxy.
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {geminiGenerationStatus.state === 'error' && geminiGenerationStatus.message
+                ? geminiGenerationStatus.message
+                : aiHealth.error
+                  ? aiHealth.error
+                  : 'All Gemini requests execute server-side via /api/generate-game using your GEMINI_API_KEY secret. Click "Test Live Gemini API" to verify a real generation response.'}
             </p>
           </div>
 

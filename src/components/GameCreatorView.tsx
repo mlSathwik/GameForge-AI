@@ -31,7 +31,7 @@ import {
   getGenreLabel,
   getInteractionCategory,
 } from '../data/presets';
-import { generateGameConfig } from '../utils/api';
+import { generateDemoFallbackConfig, generateGameConfig } from '../utils/api';
 import { exportConfigAsJson } from '../utils/storage';
 import { GamePreviewPlayer } from '../game/GamePreviewPlayer';
 import { ParameterOptimizer } from './ParameterOptimizer';
@@ -53,6 +53,11 @@ interface GameCreatorViewProps {
   onGameOverScore: (score: number) => void;
   onNavigate: (section: NavSection) => void;
   onRecordGeneration: (timeMs: number) => void;
+  onGeminiStatusChange?: (status: {
+    state: 'untested' | 'success' | 'error';
+    model?: string;
+    message?: string;
+  }) => void;
 }
 
 const CREATOR_COMMAND_GENRES: GameGenre[] = [
@@ -90,6 +95,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
   onGameOverScore,
   onNavigate,
   onRecordGeneration,
+  onGeminiStatusChange,
 }) => {
   const [interactionType, setInteractionType] = useState<InteractionCategory | 'auto'>('auto');
   const [prompt, setPrompt] = useState(activeConfig.prompt);
@@ -101,6 +107,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
   const [generating, setGenerating] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [clarification, setClarification] = useState<{
     message: string;
     missingDetails?: string[];
@@ -125,13 +132,13 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
     }
   };
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runGeneration = async (useDemoOverride = false) => {
     if (!prompt.trim() || generating) return;
 
     setGenerating(true);
     setStepIndex(0);
     setStatusNote(null);
+    setApiError(null);
     setClarification(null);
 
     const interval = window.setInterval(() => {
@@ -146,7 +153,7 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
       difficulty,
       duration,
       interactionType,
-      forceDemo: preferDemoMode,
+      forceDemo: useDemoOverride || preferDemoMode,
     });
     const elapsed = Math.round(performance.now() - started);
 
@@ -166,18 +173,56 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
         return;
       }
 
+      if (result.error) {
+        setApiError(result.error);
+        onGeminiStatusChange?.({
+          state: 'error',
+          message: result.error,
+        });
+        return;
+      }
+
       if (result.config) {
         onConfigChange(result.config);
         onRecordGeneration(result.config.generationTimeMs || elapsed);
+        if (!result.usedDemo) {
+          onGeminiStatusChange?.({
+            state: 'success',
+            model: result.model,
+          });
+        }
         if (result.note) {
           setStatusNote(result.note);
         } else {
           setStatusNote(
-            `Generated "${result.config.title}" via Gemini AI in ${result.config.generationTimeMs} ms.`
+            `Generated "${result.config.title}" via Gemini AI (${result.model || 'gemini'}) in ${result.config.generationTimeMs} ms.`
           );
         }
       }
-    }, 280);
+    }, 220);
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runGeneration(false);
+  };
+
+  const handleLoadDemoFallback = () => {
+    if (!prompt.trim()) return;
+    const demoConfig = generateDemoFallbackConfig({
+      prompt: prompt.trim(),
+      genre,
+      artStyle,
+      difficulty,
+      duration,
+      interactionType,
+    });
+    setApiError(null);
+    onConfigChange(demoConfig);
+    onRecordGeneration(demoConfig.generationTimeMs);
+    setStatusNote(
+      `Loaded Demo Mode fallback for "${demoConfig.title}". Click Generate Game anytime to retry Gemini AI.`
+    );
   };
 
   const handleSave = () => {
@@ -472,6 +517,34 @@ export const GameCreatorView: React.FC<GameCreatorViewProps> = ({
                   <span>{label}</span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {apiError && !generating && (
+            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-start gap-2 text-rose-200">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="font-semibold text-rose-300">Gemini API Error</div>
+                  <p className="leading-relaxed text-rose-100/90">{apiError}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => runGeneration(false)}
+                  className="px-2.5 py-1.5 rounded-md font-medium bg-rose-500/20 text-rose-100 border border-rose-400/40 hover:bg-rose-500/30 transition-colors cursor-pointer"
+                >
+                  Retry Gemini API
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLoadDemoFallback}
+                  className="px-2.5 py-1.5 rounded-md font-medium bg-[#060913] text-slate-200 border border-slate-700 hover:border-amber-400/50 hover:text-amber-200 transition-colors cursor-pointer"
+                >
+                  Load Demo Mode Fallback
+                </button>
+              </div>
             </div>
           )}
 
